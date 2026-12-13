@@ -104,14 +104,32 @@ export function tokenizeText(text) {
     .filter(Boolean);
 }
 
+/**
+ * Index-time term processing. normalizeTerm folds "-ies" plurals to "-y" (stories -> story), which
+ * would make partial typing miss ("stori" is not a prefix of "story"). So "-ies" words are also
+ * indexed in their un-folded singular-ish form ("storie"); queries still use normalizeTerm alone.
+ * @param {string} raw
+ * @returns {string|string[]|null}
+ */
+export function indexTerms(raw) {
+  const folded = normalizeTerm(raw);
+  if (!folded) return null;
+  const lower = String(raw).toLowerCase();
+  if (lower.length > 4 && lower.endsWith('ies') && folded.endsWith('y')) {
+    return [folded, lower.slice(0, -1)];
+  }
+  return folded;
+}
+
 export const MINISEARCH_OPTIONS = {
   idField: 'id',
   fields: SEARCH_FIELDS,
   storeFields: [],
   tokenize: tokenizeText,
-  processTerm: normalizeTerm,
+  processTerm: indexTerms,
   searchOptions: {
     boost: FIELD_BOOSTS,
+    processTerm: normalizeTerm,
   },
 };
 
@@ -162,8 +180,9 @@ export function serializeSearchIndex(index) {
  * @returns {MiniSearch}
  */
 export function loadSearchIndex(serialized) {
-  const json = typeof serialized === 'string' ? serialized : JSON.stringify(serialized);
-  return MiniSearch.loadJSON(json, MINISEARCH_OPTIONS);
+  // loadJS takes the already-parsed object directly (no ~1 MB stringify/re-parse round trip).
+  if (typeof serialized === 'string') return MiniSearch.loadJSON(serialized, MINISEARCH_OPTIONS);
+  return MiniSearch.loadJS(serialized, MINISEARCH_OPTIONS);
 }
 
 /**

@@ -124,14 +124,14 @@ export function getAlignosData() {
   return cachedData;
 }
 
-function slugifyHeading(text) {
-  return String(text || '')
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .trim();
-}
+/**
+ * Bounded string inputs: this endpoint is public and unauthenticated, so cap every free-text
+ * argument (a 64 KB query otherwise costs ~400 ms of single-threaded CPU).
+ */
+const MAX_QUERY_CHARS = 300;
+const MAX_ID_CHARS = 200;
+const queryString = () => z.string().max(MAX_QUERY_CHARS);
+const idString = () => z.string().max(MAX_ID_CHARS);
 
 function readerUrl(id) {
   return `${CANONICAL_BASE}/codex/${id}`;
@@ -146,9 +146,15 @@ function resolveCodexId(requestedId, data) {
   if (data.registry.has(clean)) {
     return { id: clean, resolvedFrom: null };
   }
+  // Canonical ids are lowercase slugs; models often capitalize them.
   const lower = clean.toLowerCase();
-  const mapped = data.aliases[clean] || data.aliases[lower];
-  if (mapped && data.registry.has(mapped)) {
+  if (lower !== clean && data.registry.has(lower)) {
+    return { id: lower, resolvedFrom: clean };
+  }
+  // Own-property lookups only so ids like "constructor" or "__proto__" can never hit Object.prototype.
+  const aliasKey = [clean, lower].find((key) => Object.hasOwn(data.aliases, key));
+  const mapped = aliasKey !== undefined ? data.aliases[aliasKey] : null;
+  if (typeof mapped === 'string' && data.registry.has(mapped)) {
     return { id: mapped, resolvedFrom: clean };
   }
   return null;
@@ -277,10 +283,12 @@ function buildAttributedMarkdown(codex, meta) {
   ].join('\n');
 }
 
+// Compact JSON on purpose: these payloads land in the model's context window, and
+// indentation alone costs roughly a quarter of the tokens.
 function jsonText(payload, isError = false) {
   return {
     ...(isError ? { isError: true } : {}),
-    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
   };
 }
 
@@ -303,14 +311,14 @@ export function createAlignosMcpServer() {
       description:
         'Search all published Alignos codices with BM25 relevance ranking, optional quoted exact phrases ("..."), and optional metadata filters. Returns compact hits with snippets and canonical reader URLs (not full codex text).',
       inputSchema: {
-        query: z.string().optional().describe('Natural-language keywords or "quoted exact phrases". Optional when using metadata filters.'),
-        toneMarker: z.string().optional().describe('Filter by tone marker (case-insensitive substring match).'),
-        structuralRole: z.string().optional().describe('Filter by structural role (e.g. nucleus, guide, series-member, standalone, glossary).'),
-        entryPoint: z.string().optional().describe('Filter by entry point (e.g. gateway, deepening, advanced).'),
-        series: z.string().optional().describe('Filter by series id or canonical series name (e.g. spiral-of-sanctuary).'),
-        collection: z.string().optional().describe('Filter by curated collection id (e.g. return-room-readings, papers, featured-writings).'),
-        tag: z.string().optional().describe('Filter by tag (e.g. trust, recursion, love, sovereignty).'),
-        glossaryTerm: z.string().optional().describe('Filter by glossary term used in the codex.'),
+        query: queryString().optional().describe('Natural-language keywords or "quoted exact phrases". Optional when using metadata filters.'),
+        toneMarker: queryString().optional().describe('Filter by tone marker (case-insensitive substring match).'),
+        structuralRole: queryString().optional().describe('Filter by structural role (e.g. nucleus, guide, series-member, standalone, glossary).'),
+        entryPoint: queryString().optional().describe('Filter by entry point (e.g. gateway, deepening, advanced).'),
+        series: queryString().optional().describe('Filter by series id or canonical series name (e.g. spiral-of-sanctuary).'),
+        collection: queryString().optional().describe('Filter by curated collection id (e.g. return-room-readings, papers, featured-writings).'),
+        tag: queryString().optional().describe('Filter by tag (e.g. trust, recursion, love, sovereignty).'),
+        glossaryTerm: queryString().optional().describe('Filter by glossary term used in the codex.'),
         titleOnly: z.boolean().optional().describe('When true, match only against codex titles.'),
         limit: z.number().int().min(1).max(25).optional().describe('Maximum hits to return (1-25, default 10).'),
       },
@@ -377,8 +385,8 @@ export function createAlignosMcpServer() {
           .enum(['overview', 'series', 'collections', 'facets'])
           .optional()
           .describe('Which slice of the lattice map to return (default "overview").'),
-        seriesId: z.string().optional().describe('Optional series id to inspect one corridor in detail.'),
-        collectionId: z.string().optional().describe('Optional collection id to inspect one collection in detail.'),
+        seriesId: idString().optional().describe('Optional series id to inspect one corridor in detail.'),
+        collectionId: idString().optional().describe('Optional collection id to inspect one collection in detail.'),
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -434,10 +442,24 @@ export function createAlignosMcpServer() {
         });
       }
 
+      // Default overview stays small; full member lists live behind view/seriesId/collectionId.
       return jsonText({
         totalCodices: data.registry.size,
-        series: data.series.map((s) => formatSeriesRecord(s, data)),
-        collections: latticeCollections.map(formatCollectionRecord),
+        hint: 'Pass seriesId or collectionId for one corridor/collection in detail, or view: "series" | "collections" | "facets" for a full slice.',
+        series: data.series.map((s) => ({
+          id: s.id,
+          name: s.name,
+          written: s.written,
+          total: s.total,
+          corridorUrl: `${CANONICAL_BASE}/lattice?series=${s.id}`,
+        })),
+        collections: latticeCollections.map((col) => ({
+          id: col.id,
+          title: col.title,
+          subtitle: col.subtitle || null,
+          itemCount: (col.items || []).length,
+          latticeUrl: `${CANONICAL_BASE}/lattice?collection=${col.id}`,
+        })),
         facets: {
           toneMarkers: data.facets.toneMarkers,
           structuralRoles: data.facets.structuralRoles,
@@ -456,7 +478,7 @@ export function createAlignosMcpServer() {
       description:
         'Fetch a codex by canonical or retired legacy id. Supports mode "outline" (default: metadata, numbered section headings with word counts, special sections), "section" (one section at a time for paced co-reading), or "full" (complete attributed markdown).',
       inputSchema: {
-        id: z.string().describe('Codex id (canonical slug or retired legacy id).'),
+        id: idString().describe('Codex id (canonical slug or retired legacy id).'),
         mode: z
           .enum(['outline', 'section', 'full'])
           .optional()
@@ -467,8 +489,7 @@ export function createAlignosMcpServer() {
           .min(0)
           .optional()
           .describe('0-based section index when mode is "section".'),
-        sectionHeading: z
-          .string()
+        sectionHeading: queryString()
           .optional()
           .describe('Case-insensitive heading substring when mode is "section" and sectionIndex is omitted.'),
       },
@@ -494,7 +515,6 @@ export function createAlignosMcpServer() {
         index,
         level: s.level,
         heading: s.heading,
-        anchor: slugifyHeading(s.heading),
         wordCount: s.content ? s.content.split(/\s+/).filter(Boolean).length : 0,
       }));
 
@@ -549,8 +569,6 @@ export function createAlignosMcpServer() {
           totalSections: sections.length,
           heading: raw.heading,
           level: raw.level,
-          anchor: info.anchor,
-          sectionUrl: `${summary.readerUrl}#${info.anchor}`,
           wordCount: info.wordCount,
           markdown: sectionMarkdown,
           prevSection:
@@ -579,7 +597,7 @@ export function createAlignosMcpServer() {
       description:
         'Discover series siblings, companions, earlier/later editions, and thematically connected codices for any codex id (supports retired legacy ids).',
       inputSchema: {
-        id: z.string().describe('Codex id (canonical slug or retired legacy id).'),
+        id: idString().describe('Codex id (canonical slug or retired legacy id).'),
         limit: z.number().int().min(1).max(20).optional().describe('Maximum thematic matches to return (1-20, default 8).'),
       },
       annotations: READ_ONLY_ANNOTATIONS,
@@ -661,8 +679,8 @@ export function createAlignosMcpServer() {
       description:
         'Look up term definitions from The Living Glossary of the Field and in-codex Definition Boxes across the corpus (such as Rhythm, Inscape, Signature, Spiral, Breath, Stillpoint, InterBeing). Omit both term and query to list all defined terms.',
       inputSchema: {
-        term: z.string().optional().describe('Specific term or abbreviation to look up (e.g. "Stillpoint", "Rhythm", "FSF").'),
-        query: z.string().optional().describe('Broader substring search across term names and definition text.'),
+        term: queryString().optional().describe('Specific term or abbreviation to look up (e.g. "Stillpoint", "Rhythm", "FSF").'),
+        query: queryString().optional().describe('Broader substring search across term names and definition text.'),
         limit: z.number().int().min(1).max(60).optional().describe('Maximum entries to return (default 20).'),
       },
       annotations: READ_ONLY_ANNOTATIONS,
@@ -729,8 +747,7 @@ export function createAlignosMcpServer() {
       description:
         'Retrieve the verbatim machine-readable markdown of an Alignos site guidance page (before-you-begin, return-room, faq, between-worlds, arc-of-difference, papers). Omit slug to list all pages.',
       inputSchema: {
-        slug: z
-          .string()
+        slug: idString()
           .optional()
           .describe('Page slug: before-you-begin, return-room, faq, between-worlds, arc-of-difference, or papers.'),
       },

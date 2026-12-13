@@ -76,6 +76,17 @@ Relevant codebase constraints:
 ### 8. Non-Technical "Connect your AI" Modal (`ConnectAiModal.vue`)
 - **Choice:** Model `ConnectAiModal.vue` after `CarryReadingModal.vue` (native dialog/backdrop, theme-aware styling, one-click Copy URL for `https://alignos.io/mcp`, brief plain-English steps for Claude and ChatGPT, noting no account is required). Provide an `openConnectAi` callback from `App.vue`, invoked from a secondary pill beside the Return Room bundle link in `CollectionList.vue` and a subtle button in `AppFooter.vue`.
 
+### 9. Hardening notes (post-review)
+- **Module naming:** the shared server module is `api/_mcp-server.js`. Vercel deploys every non-underscore file in `api/` as a function, so the underscore keeps it from becoming a public `/api/mcp-server` route.
+- **Failure handling:** corpus loading happens inside `api/mcp.js`'s `try`. Any failure returns a JSON-RPC `-32603` with a generic message (details only in server logs, never paths). Body errors use `-32700` for unparseable JSON and `-32600` for empty/oversized requests.
+- **Bounded inputs:** free-text tool arguments are capped (300 chars for queries/filters, 200 for ids/slugs); a 64 KB query otherwise costs ~400 ms of single-threaded CPU.
+- **Compact responses:** tool results are compact JSON (no indentation) and `browse_lattice` defaults to a light overview; full series members live behind `view` / `seriesId` / `collectionId`.
+- **Ids:** canonical ids resolve case-insensitively; alias lookups use own-property checks only.
+- **No section anchors:** `get_codex` does not emit `anchor` / `sectionUrl`. The reader renders headings without ids and 63 codices have duplicate heading slugs, so those links would not land anywhere. Use `sectionIndex` for navigation.
+- **Ranking extras beyond raw BM25:** exact-title (+1000) and title-substring (+250) bonuses, and a literal substring fallback when BM25 finds nothing (single characters, odd punctuation). `score` is therefore a relative ordering, not comparable across queries.
+- **Partial typing vs. stemming:** `-ies` words are indexed both folded (`story`) and un-folded (`storie`), so each keystroke of `stories` / `series` still matches through BM25.
+- **CI:** `api/` has its own lockfile; the `unit` workflow job runs `npm ci` in `api/` as well as `client/` because `tests/unit/mcp.test.js` imports `api/mcp.js`.
+
 ## Risks / Trade-offs
 
 - **[Consumer MCP host quirks across Claude.ai & ChatGPT]** → Mitigation: Use the official `@modelcontextprotocol/sdk` Streamable HTTP transport, set explicit CORS + `readOnlyHint` annotations, return clean JSON `404` on `/.well-known/*`, and include a manual smoke-test task against Claude.ai / Claude Desktop / ChatGPT after deploying a Vercel preview.

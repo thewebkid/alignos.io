@@ -188,6 +188,68 @@ describe('public stateless MCP server', () => {
     expect(missing.payload.suggestion).toContain('search_codices')
   })
 
+  it('resolves canonical ids case-insensitively and never treats prototype keys as aliases', async () => {
+    const upper = await callTool('get_codex', { id: 'THE-FUNDAMENTAL-ARC' })
+    expect(upper.isError).toBe(false)
+    expect(upper.payload.id).toBe('the-fundamental-arc')
+    expect(upper.payload.resolvedFrom).toBe('THE-FUNDAMENTAL-ARC')
+
+    for (const id of ['__proto__', 'constructor', 'toString']) {
+      const res = await callTool('get_codex', { id })
+      expect(res.isError, id).toBe(true)
+    }
+  })
+
+  it('does not emit reader section anchors (the reader renders headings without ids)', async () => {
+    const outline = await callTool('get_codex', { id: 'the-fundamental-arc' })
+    expect(outline.payload.sections.every((s) => s.anchor === undefined)).toBe(true)
+
+    const section = await callTool('get_codex', { id: 'the-fundamental-arc', mode: 'section', sectionIndex: 1 })
+    expect(section.payload.anchor).toBeUndefined()
+    expect(section.payload.sectionUrl).toBeUndefined()
+  })
+
+  it('bounds free-text inputs and keeps payloads compact', async () => {
+    const tooLong = await rpc('tools/call', {
+      name: 'search_codices',
+      arguments: { query: 'love '.repeat(200) },
+    })
+    expect(tooLong.status).toBe(200)
+    expect(tooLong.body.result.isError).toBe(true)
+    expect(tooLong.body.result.content[0].text).toMatch(/at most 300/i)
+
+    // Compact JSON: no pretty-print indentation in tool text
+    const res = await rpc('tools/call', { name: 'browse_lattice', arguments: {} })
+    const text = res.body.result.content[0].text
+    expect(text).not.toContain('\n')
+    // Default overview is a light map, not every series member and collection item
+    expect(text.length).toBeLessThan(15 * 1024)
+    const overview = JSON.parse(text)
+    expect(overview.series.length).toBeGreaterThan(0)
+    expect(overview.series[0].members).toBeUndefined()
+  })
+
+  it('returns JSON-RPC error codes that match the failure (parse vs invalid request)', async () => {
+    const send = (body) =>
+      fetch(`${baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body,
+      }).then(async (r) => ({ status: r.status, body: await r.json() }))
+
+    const bad = await send('{not json')
+    expect(bad.status).toBe(400)
+    expect(bad.body.error.code).toBe(-32700)
+
+    const empty = await send('')
+    expect(empty.status).toBe(400)
+    expect(empty.body.error.code).toBe(-32600)
+
+    const huge = await send(JSON.stringify({ pad: 'x'.repeat(70 * 1024) }))
+    expect(huge.status).toBe(413)
+    expect(huge.body.error.code).toBe(-32600)
+  })
+
   it('returns series siblings, editions, and thematic matches via get_related_codices', async () => {
     const related = await callTool('get_related_codices', {
       id: 'the-codex-of-leaving-within-return',

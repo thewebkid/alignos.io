@@ -143,6 +143,20 @@ describe('search', () => {
     expect(byCollection.map((r) => r.codex.id)).toEqual(['the-mirror-path', 'other-notes'])
   })
 
+  it('matches partial words while typing, even for plurals that stem differently ("-ies")', () => {
+    const registry = new CodexRegistry().loadFromData([
+      { id: 'tales', title: 'Tales', markdown: 'Old stories and a long series of quiet journeys.' },
+      { id: 'other', title: 'Other', markdown: 'Nothing relevant lives here at all.' },
+    ])
+
+    // Every keystroke of "stories" and "series" must keep finding the doc via BM25 (not the substring fallback).
+    for (const typed of ['stor', 'stori', 'storie', 'stories', 'story', 'seri', 'serie', 'series']) {
+      const { results } = registry.searchWithTotal(typed, { limit: 5 })
+      expect(results.map((r) => r.codex.id), typed).toEqual(['tales'])
+      expect(results[0].score, typed).toBeLessThan(10) // BM25-range score, not the fallback's flat 10/50
+    }
+  })
+
   it('hydrates a serialized prebuilt search index without re-indexing', () => {
     const serialized = serializeSearchIndex(buildSearchIndex(fixtureData))
     const registry = makeRegistry().loadSearchIndex(serialized)

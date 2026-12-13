@@ -6,9 +6,19 @@
  */
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createAlignosMcpServer } from './mcp-server.js';
+import { createAlignosMcpServer } from './_mcp-server.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
+
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
+
+function httpError(statusCode, rpcCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.rpcCode = rpcCode;
+  return err;
+}
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -45,17 +55,13 @@ async function readBodyWithinLimit(req) {
   if (req.body !== undefined) {
     const serialized = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
     if (Buffer.byteLength(serialized, 'utf-8') > MAX_BODY_BYTES) {
-      const err = new Error('Payload too large');
-      err.statusCode = 413;
-      throw err;
+      throw httpError(413, INVALID_REQUEST, 'Payload too large');
     }
     if (typeof req.body === 'string') {
       try {
         return JSON.parse(req.body);
       } catch {
-        const err = new Error('Invalid JSON payload');
-        err.statusCode = 400;
-        throw err;
+        throw httpError(400, PARSE_ERROR, 'Invalid JSON payload');
       }
     }
     return req.body;
@@ -66,24 +72,18 @@ async function readBodyWithinLimit(req) {
   for await (const chunk of req) {
     total += chunk.length;
     if (total > MAX_BODY_BYTES) {
-      const err = new Error('Payload too large');
-      err.statusCode = 413;
-      throw err;
+      throw httpError(413, INVALID_REQUEST, 'Payload too large');
     }
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf-8').trim();
   if (!raw) {
-    const err = new Error('Empty request body');
-    err.statusCode = 400;
-    throw err;
+    throw httpError(400, INVALID_REQUEST, 'Empty request body');
   }
   try {
     return JSON.parse(raw);
   } catch {
-    const err = new Error('Invalid JSON payload');
-    err.statusCode = 400;
-    throw err;
+    throw httpError(400, PARSE_ERROR, 'Invalid JSON payload');
   }
 }
 
@@ -107,27 +107,32 @@ export default async function handler(req, res) {
     parsedBody = await readBodyWithinLimit(req);
   } catch (err) {
     const status = err.statusCode || 400;
-    sendJsonError(res, status, -32700, err.message);
+    sendJsonError(res, status, err.rpcCode || PARSE_ERROR, err.message);
     return;
   }
 
   normalizeAcceptHeader(req);
 
-  const server = createAlignosMcpServer();
-  const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-
+  let server;
+  let transport;
   try {
+    // Loading the corpus can throw (missing/corrupt generated artifacts), so keep it inside
+    // the try: callers always get a JSON-RPC error, never a bare platform 500.
+    server = createAlignosMcpServer();
+    transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
     await server.connect(transport);
     await transport.handleRequest(req, res, parsedBody);
   } catch (err) {
+    // Log server-side only; never echo err.message (it can contain filesystem paths).
+    console.error('[mcp] request failed:', err);
     if (!res.headersSent) {
-      sendJsonError(res, 500, -32603, err?.message || 'Internal MCP server error');
+      sendJsonError(res, 500, -32603, 'Internal MCP server error');
     }
   } finally {
-    await transport.close().catch(() => {});
-    await server.close().catch(() => {});
+    await transport?.close().catch(() => {});
+    await server?.close().catch(() => {});
   }
 }

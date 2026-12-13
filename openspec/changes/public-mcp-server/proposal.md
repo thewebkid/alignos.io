@@ -31,7 +31,7 @@ Alignos is meant to be read in dialogue with an AI, yet today a reader has to ma
 
 ## Impact
 
-- **New server/API files**: `api/mcp.js`, `api/package.json` (containing `@modelcontextprotocol/sdk` and `zod`), plus supporting modules under `api/` (e.g., `api/mcp-server.js`, `api/well-known-404.js` or rewrite).
+- **New server/API files**: `api/mcp.js`, `api/package.json` (containing `@modelcontextprotocol/sdk` and `zod`), plus supporting modules under `api/` (e.g., `api/_mcp-server.js`, `api/not-found.js`).
 - **Shared isomorphic library**: `client/src/lib/codex-search.js` (new), `client/src/lib/codex-registry.js` (updated to delegate search to BM25 while preserving existing method signatures and snippet behavior), `client/src/lib/glossary.js` (optional helper to also surface in-codex `Definition Box` entries).
 - **Build pipeline**: `client/scripts/build-lattice.js` (emit prebuilt search index + extracted definition boxes), `client/scripts/build-ai-layer.js` (advertise `/mcp` in `llms.txt` and `llms.json`), `client/package.json` (add `minisearch`, add freshness guard for `dev`).
 - **Client UI**: New `ConnectAiModal.vue` triggered from `CollectionList.vue` (Return Room bundle area) and `AppFooter.vue`; `SearchOverlay.vue` and `SearchView.vue` continue working seamlessly with instant BM25 + prefix matching.
