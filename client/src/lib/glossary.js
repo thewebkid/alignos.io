@@ -389,6 +389,30 @@ export class GlossaryManager {
 }
 
 /**
+ * Extract in-codex "Definition Box: <Term>", "Living Glossary Definition Box: <Term>",
+ * and "Definition: <Term>" sections from a codex's markdown.
+ *
+ * @param {string} markdown
+ * @returns {Array<{ term: string, heading: string, definition: string }>}
+ */
+export function extractDefinitionBoxes(markdown) {
+  if (!markdown) return [];
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const pattern = /^#{2,3}\s*((?:Living\s+Glossary\s+)?Definition(?:\s+Box)?:\s*(.+?))\s*\n([\s\S]*?)(?=\n#{1,3}\s|\n---\s*(?:\n|$)|(?![\s\S]))/gim;
+  const results = [];
+  let match;
+  while ((match = pattern.exec(normalized)) !== null) {
+    const heading = match[1].trim();
+    const term = match[2].trim();
+    const definition = match[3].trim();
+    if (term && definition) {
+      results.push({ term, heading, definition });
+    }
+  }
+  return results;
+}
+
+/**
  * Create a GlossaryManager and initialize it from the Living Glossary
  * @param {import('./codex-registry.js').CodexRegistry} registry 
  * @returns {GlossaryManager}

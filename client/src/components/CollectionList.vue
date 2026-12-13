@@ -16,6 +16,7 @@ const props = defineProps({
 
 const collections = inject('collections')
 const codexRegistry = inject('codexRegistry')
+const connectAiControls = inject('connectAiControls', null)
 const lattice = useLatticeStateStore()
 
 const collection = computed(() => collections?.get(props.id) ?? null)
@@ -97,14 +98,20 @@ const paragraphs = (note) => (note ? note.split('\n\n') : [])
       <RouterLink :to="collectionLink" @click="lattice.primeLink(collectionLink, $event)">Browse these in the Codex Lattice</RouterLink>
     </p>
 
-    <p v-if="collection.offerBundle" class="collection-bundle">
+    <div v-if="collection.offerBundle" class="collection-bundle">
       <a
         :href="`/bundles/${collection.id}.md`"
         :download="`${collection.id}.md`"
         class="cl-pill"
         @click="track('downloadBundle', { collection: collection.id })"
       >All readings in one file, for your AI</a>
-    </p>
+      <button
+        v-if="connectAiControls"
+        type="button"
+        class="cl-pill"
+        @click="connectAiControls.openConnectAi('return-room')"
+      >Connect your AI</button>
+    </div>
   </div>
 </template>
 
@@ -222,6 +229,9 @@ const paragraphs = (note) => (note ? note.split('\n\n') : [])
 }
 
 .collection-bundle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
   margin: 1.25rem 0 0;
 }
 </style>

@@ -1,0 +1,133 @@
+/**
+ * Public, unauthenticated, stateless Streamable HTTP MCP endpoint for Alignos.
+ *
+ * Mounted at /api/mcp and rewritten from /mcp via vercel.json.
+ * No sessions, no user auth, no persistent query/user logging.
+ */
+
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createAlignosMcpServer } from './mcp-server.js';
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+function setCorsHeaders(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id'
+  );
+}
+
+function sendJsonError(res, statusCode, code, message) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      error: { code, message },
+      id: null,
+    })
+  );
+}
+
+function normalizeAcceptHeader(req) {
+  const accept = String(req.headers?.accept || '').toLowerCase();
+  if (!accept || accept.includes('*/*') || accept.includes('application/json')) {
+    if (!accept.includes('application/json') || !accept.includes('text/event-stream')) {
+      req.headers.accept = 'application/json, text/event-stream';
+    }
+  }
+}
+
+async function readBodyWithinLimit(req) {
+  // Vercel Node runtime may pre-parse JSON into req.body
+  if (req.body !== undefined) {
+    const serialized = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    if (Buffer.byteLength(serialized, 'utf-8') > MAX_BODY_BYTES) {
+      const err = new Error('Payload too large');
+      err.statusCode = 413;
+      throw err;
+    }
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        const err = new Error('Invalid JSON payload');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+    return req.body;
+  }
+
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      const err = new Error('Payload too large');
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf-8').trim();
+  if (!raw) {
+    const err = new Error('Empty request body');
+    err.statusCode = 400;
+    throw err;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const err = new Error('Invalid JSON payload');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
+export default async function handler(req, res) {
+  setCorsHeaders(res);
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST, OPTIONS');
+    sendJsonError(res, 405, -32000, 'Method not allowed. Send JSON-RPC 2.0 POST requests to /mcp.');
+    return;
+  }
+
+  let parsedBody;
+  try {
+    parsedBody = await readBodyWithinLimit(req);
+  } catch (err) {
+    const status = err.statusCode || 400;
+    sendJsonError(res, status, -32700, err.message);
+    return;
+  }
+
+  normalizeAcceptHeader(req);
+
+  const server = createAlignosMcpServer();
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, parsedBody);
+  } catch (err) {
+    if (!res.headersSent) {
+      sendJsonError(res, 500, -32603, err?.message || 'Internal MCP server error');
+    }
+  } finally {
+    await transport.close().catch(() => {});
+    await server.close().catch(() => {});
+  }
+}

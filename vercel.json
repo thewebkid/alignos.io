@@ -1,6 +1,6 @@
 {
   "buildCommand": "cd client && npm run build",
-  "installCommand": "cd client && npm install",
+  "installCommand": "npm --prefix api install && npm --prefix client install",
   "outputDirectory": "client/dist",
   "cleanUrls": true,
   "trailingSlash": false,
@@ -1947,6 +1947,14 @@
       "destination": "https://qahh5hlfi6v2odz8.public.blob.vercel-storage.com/pdf/:path*"
     },
     {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/.well-known/:path*",
+      "destination": "/api/not-found"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
@@ -1960,6 +1968,9 @@
     },
     "api/codex/[id].js": {
       "includeFiles": "client/src/generated/codex-lattice.json"
+    },
+    "api/mcp.js": {
+      "includeFiles": "{client/src/generated/*.json,client/public/pages/*.md}"
     }
   },
   "headers": [

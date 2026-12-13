@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 
 const progressStore = useReadingProgressStore()
 const codexRegistry = inject('codexRegistry')
+const connectAiControls = inject('connectAiControls', null)
 
 const stats = computed(() => progressStore.stats)
 const totalCodexes = computed(() => codexRegistry?.size || 0)
@@ -33,8 +34,16 @@ const totalCodexes = computed(() => codexRegistry?.size || 0)
             <a href="mailto:info@alignos.io" class="footer-link">info@alignos.io</a>
             <span class="divider" aria-hidden="true">·</span>
           </span>
+          <span v-if="connectAiControls" class="footer-link-item">
+            <button
+              type="button"
+              class="footer-link footer-link-btn"
+              @click="connectAiControls.openConnectAi('footer')"
+            >Connect your AI</button>
+            <span class="divider" aria-hidden="true">·</span>
+          </span>
           <span class="footer-link-item">
-            <a href="/llms.txt" class="footer-link">For AI explorers</a>
+            <a href="/llms.txt" class="footer-link">llms.txt</a>
             <span class="divider" aria-hidden="true">·</span>
           </span>
           <span class="footer-link-item">
@@ -130,6 +139,14 @@ const totalCodexes = computed(() => codexRegistry?.size || 0)
   &:hover {
     color: var(--cl-primary);
   }
+}
+
+.footer-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
 }
 
 .footer-link-icon {

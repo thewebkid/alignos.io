@@ -7,6 +7,7 @@ import AppHeader from './components/AppHeader.vue'
 import AppFooter from './components/AppFooter.vue'
 import SearchOverlay from './components/SearchOverlay.vue'
 import CarryReadingModal from './components/CarryReadingModal.vue'
+import ConnectAiModal from './components/ConnectAiModal.vue'
 import { initThemeEarly } from './composables/useTheme'
 import { BrowserCodex } from './lib/codex-browser.js'
 import { createGlossaryFromRegistry } from './lib/glossary.js'
@@ -37,12 +38,26 @@ const closeSearch = () => {
   showSearch.value = false
 }
 
+// Connect your AI (MCP) modal state
+const showConnectAi = ref(false)
+const connectAiSource = ref('footer')
+
+const openConnectAi = (source = 'footer') => {
+  connectAiSource.value = source
+  showConnectAi.value = true
+}
+
+const closeConnectAi = () => {
+  showConnectAi.value = false
+}
+
 // Inject codexRegistry and glossaryManager at setup level
 const codexRegistry = inject('codexRegistry')
 const glossaryManager = inject('glossaryManager')
 
-// Provide search control and lattice state to children
+// Provide search control, MCP modal control, and lattice state to children
 provide('searchControls', { openSearch, closeSearch })
+provide('connectAiControls', { openConnectAi, closeConnectAi })
 provide('isLatticeLoaded', isLatticeLoaded)
 provide('latticeLoadError', latticeLoadError)
 provide('glossaryRevision', glossaryRevision)
@@ -60,13 +75,17 @@ onMounted(async () => {
   try {
     console.log('🔮 Loading full lattice in background for instant search...')
 
-    // Load full lattice (3.3 MB) asynchronously via dynamic import
-    const module = await import('./generated/codex-lattice.json')
-    const fullLatticeData = module.default
+    // Load full lattice (3.6 MB) and prebuilt BM25 search index asynchronously in parallel
+    const [latticeModule, searchIndexModule] = await Promise.all([
+      import('./generated/codex-lattice.json'),
+      import('./generated/codex-search-index.json'),
+    ])
+    const fullLatticeData = latticeModule.default
 
-    // Replace the metadata-only codexes with full content codexes
+    // Replace the metadata-only codexes with full content codexes and hydrate prebuilt BM25 index
     codexRegistry.codexes.clear()
     codexRegistry.loadFromData(fullLatticeData, BrowserCodex)
+    codexRegistry.loadSearchIndex(searchIndexModule.default)
 
     // Refresh glossary manager with full content (metadata-only had no markdown)
     if (glossaryManager) {
@@ -152,6 +171,10 @@ const handleKeydown = (e) => {
       @close="closeSearch"
     />
     <CarryReadingModal />
+    <ConnectAiModal
+      v-model="showConnectAi"
+      :source="connectAiSource"
+    />
   </div>
 </template>
 

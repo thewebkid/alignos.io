@@ -2,6 +2,7 @@
 import { ref, computed, watch, inject, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { markdown2Html } from '../lib/markdown.js'
+import { getHighlightTerms } from '../lib/codex-search.js'
 import { cdnUrl } from '../lib/cdn-config.js'
 import {track} from '../lib/tracker.js';
 import CoverOverlay from './CoverOverlay.vue'
@@ -56,10 +57,11 @@ const performSearch = () => {
       : ['title', 'keyword', 'content']
 
     // Search with higher limit to show more results in overlay
-    // All results now have instant snippets since full lattice is loaded
-    const searchResults = codexRegistry.search(q, {
+    // All results now have instant snippets since full lattice and BM25 index are loaded
+    const { results: searchResults, totalCount } = codexRegistry.searchWithTotal(q, {
       limit: 50,
       searchIn,
+      titleOnly: titleOnly.value,
       includeMatchCount: true
     })
 
@@ -70,14 +72,14 @@ const performSearch = () => {
         codex: result.codex,
         score: result.score,
         match: result.match,
-        snippet: result.snippet || getSnippet(result.codex, q),
+        snippet: formatSnippet(result.snippet || result.codex?.getSnippet(q, 120) || '', q),
         matchCount: result.matchCount
       }
     })
     selectedIndex.value = 0
 
-    // Get total count for "see more" link
-    totalResultCount.value = codexRegistry.getTotalResultCount(q, { searchIn })
+    // Total count for "see more" link
+    totalResultCount.value = totalCount
 
   }
 }
@@ -88,11 +90,10 @@ watch(query, performSearch)
 // Re-search when titleOnly changes
 watch(titleOnly, performSearch)
 
-// Get text snippet with match
-const getSnippet = (codex, searchQuery) => {
-  if (!codex) return ''
-  let snippet = codex.getSnippet(searchQuery, 120)
-  if (!snippet) return ''
+// Format and highlight a text snippet across single-word, multi-word, and quoted queries
+const formatSnippet = (rawSnippet, searchQuery) => {
+  if (!rawSnippet) return ''
+  let snippet = rawSnippet
 
   // Remove cover image markdown (e.g., ![alt](path) or ![](path)) - must be done first
   snippet = snippet.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
@@ -117,9 +118,13 @@ const getSnippet = (codex, searchQuery) => {
   // Remove any <img> tags that may have been generated
   html = html.replace(/<img[^>]*>/gi, '')
 
-  // Highlight matching text
-  const regex = new RegExp(`(${escapeRegex(searchQuery)})`, 'gi')
-  return html.replace(regex, '<mark>$1</mark>')
+  // Highlight matching terms inside text nodes (never inside HTML tags)
+  const terms = getHighlightTerms(searchQuery)
+  if (terms.length === 0) return html
+  const regex = new RegExp(`(${terms.map(escapeRegex).join('|')})`, 'gi')
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, text) =>
+    tag || text.replace(regex, '<mark>$1</mark>')
+  )
 }
 
 const escapeRegex = (string) => {
