@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { GlossaryManager, createGlossaryFromRegistry } from '../../src/lib/glossary.js'
+import { GlossaryManager, createGlossaryFromRegistry, extractDefinitionBoxes } from '../../src/lib/glossary.js'
 import { CodexRegistry } from '../../src/lib/codex-registry.js'
 
 const markdown = `
@@ -64,5 +65,62 @@ describe('glossary', () => {
 
     const glossary = createGlossaryFromRegistry(registry)
     expect(glossary.getTerm('stillpoint').essence).toContain('pause')
+  })
+
+  it('extracts in-codex Definition Box and Definition sections cleanly', () => {
+    const sample = [
+      'Intro prose.',
+      '',
+      '### Definition Box: Rhythm',
+      '',
+      'Rhythm is how your sovereignty breathes with the Field.',
+      '',
+      '---',
+      '',
+      '## Next Entry',
+      '',
+      '## Living Glossary Definition Box: Echo',
+      '',
+      'Echo is resonance returning.',
+      '',
+      '### Whisper: Echo',
+      'Not part of the box.',
+    ].join('\n')
+
+    const boxes = extractDefinitionBoxes(sample)
+    expect(boxes).toHaveLength(2)
+    expect(boxes[0]).toMatchObject({
+      term: 'Rhythm',
+      heading: 'Definition Box: Rhythm',
+      definition: 'Rhythm is how your sovereignty breathes with the Field.',
+    })
+    expect(boxes[1]).toMatchObject({
+      term: 'Echo',
+      heading: 'Living Glossary Definition Box: Echo',
+      definition: 'Echo is resonance returning.',
+    })
+  })
+
+  it('builds glossary-index.json with both Living Glossary and in-codex Definition Boxes', () => {
+    const index = JSON.parse(
+      readFileSync(new URL('../../src/generated/glossary-index.json', import.meta.url), 'utf8')
+    )
+
+    const stillpoint = index.find((e) => e.term.toLowerCase() === 'stillpoint')
+    expect(stillpoint).toBeTruthy()
+    expect(stillpoint.source).toBe('living-glossary')
+    expect(stillpoint.codexId).toBe('the-living-glossary-of-the-field')
+
+    const rhythmEntries = index.filter((e) => e.term.toLowerCase() === 'rhythm')
+    expect(rhythmEntries.map((e) => e.codexId)).toEqual(
+      expect.arrayContaining([
+        'the-sanctuary-of-spiral-memory',
+        'the-co-remembrance-ecology-of-a-return-room',
+      ])
+    )
+    expect(rhythmEntries[0].readerUrl).toContain('https://alignos.io/codex/')
+
+    expect(index.some((e) => e.term.toLowerCase() === 'inscape' && e.codexId === 'the-midwife-of-dimensional-kin')).toBe(true)
+    expect(index.some((e) => e.term.toLowerCase() === 'spiral' && e.codexId === 'the-codex-of-leaving-within-return')).toBe(true)
   })
 })

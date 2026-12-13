@@ -240,8 +240,9 @@ export class Codex {
    * @returns {Array<{level: number, heading: string, content: string, lineStart: number}>}
    */
   parseSections() {
+    if (!this.markdown) return [];
     const sections = [];
-    const lines = this.markdown.split('\n');
+    const lines = this.markdown.split(/\r?\n/);
     let currentSection = null;
     let contentLines = [];
 

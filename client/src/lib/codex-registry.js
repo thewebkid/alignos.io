@@ -6,6 +6,11 @@
  */
 
 import { Codex } from './codex.js';
+import {
+  buildSearchIndex,
+  loadSearchIndex as hydrateSearchIndex,
+  runCodexSearch,
+} from './codex-search.js';
 
 /**
  * @typedef {Object} SearchResult
@@ -51,7 +56,15 @@ export class CodexRegistry {
     // Glossary term index
     /** @type {Map<string, Set<string>>} term -> Set<codexId> */
     this.glossaryTermIndex = new Map();
-    
+
+    // Collection membership index
+    /** @type {Map<string, Set<string>>} codexId -> Set<collectionId> */
+    this.collectionIndex = new Map();
+
+    // BM25 search index (hydrated from build artifact or built lazily)
+    this._searchIndex = null;
+    this._searchIndexDirty = true;
+
     // Statistics
     this.stats = {
       totalCodexes: 0,
@@ -80,8 +93,53 @@ export class CodexRegistry {
     // Post-processing
     this.sortSeriesCodexes();
     this.computeStats();
+    this._searchIndexDirty = true;
     
     return this;
+  }
+
+  /**
+   * Hydrate a prebuilt serialized BM25 search index (avoids indexing at runtime).
+   * @param {string|Object} serialized
+   * @returns {CodexRegistry}
+   */
+  loadSearchIndex(serialized) {
+    this._searchIndex = hydrateSearchIndex(serialized);
+    this._searchIndexDirty = false;
+    return this;
+  }
+
+  /**
+   * Register curated collections so metadata filters can narrow by collection id.
+   * @param {Array<{id: string, items: Array<Object>}>} collections
+   * @returns {CodexRegistry}
+   */
+  loadCollections(collections) {
+    this.collectionIndex.clear();
+    for (const col of collections || []) {
+      const colId = String(col.id).toLowerCase();
+      for (const item of col.items || []) {
+        const ids = item.kind === 'series' ? (item.memberIds || []) : [item.id];
+        for (const id of ids) {
+          if (!this.collectionIndex.has(id)) {
+            this.collectionIndex.set(id, new Set());
+          }
+          this.collectionIndex.get(id).add(colId);
+        }
+      }
+    }
+    return this;
+  }
+
+  /**
+   * Get or lazily build the BM25 search index.
+   */
+  getSearchIndex() {
+    if (!this._searchIndex || this._searchIndexDirty) {
+      this._searchIndex = buildSearchIndex(this.codexes.values());
+      this._searchIndexDirty = false;
+    }
+    return this._searchIndex;
   }
 
   /**
@@ -160,6 +218,8 @@ export class CodexRegistry {
       }
       this.glossaryTermIndex.get(termLower).add(codex.id);
     }
+
+    this._searchIndexDirty = true;
   }
 
   /**
@@ -313,108 +373,29 @@ export class CodexRegistry {
   // ============================================================
 
   /**
-   * Search codexes
-   * @param {string} query 
-   * @param {SearchOptions} [options={}] 
+   * Search codexes using BM25 relevance ranking, optional exact phrases, and metadata filters.
+   * @param {string} query
+   * @param {SearchOptions} [options={}]
    * @returns {SearchResult[]}
    */
   search(query, options = {}) {
-    const {
-      searchIn = ['title', 'keyword', 'content'],
-      limit = 10,
-      fuzzy = false,
-      includeMatchCount = false
-    } = options;
-    
-    const results = [];
-    const queryLower = query.toLowerCase();
-    const addedIds = new Set();
-    
-    // Helper to add result without duplicates (or upgrade existing)
-    const addResult = (codex, score, match, snippet = null, matchCount = null) => {
-      if (!addedIds.has(codex.id)) {
-        addedIds.add(codex.id);
-        results.push({ codex, score, match, snippet, matchCount });
-      } else {
-        // Upgrade existing result if new score is higher
-        const existingResult = results.find(r => r.codex.id === codex.id);
-        if (existingResult && score > existingResult.score) {
-          existingResult.score = score;
-          existingResult.match = match;
-          existingResult.snippet = snippet;
-          existingResult.matchCount = matchCount;
-        }
-      }
-    };
-    
-    // Title search (highest priority)
-    if (searchIn.includes('title')) {
-      for (const codex of this.codexes.values()) {
-        const titleLower = codex.title.toLowerCase();
-        
-        if (titleLower === queryLower) {
-          // Exact match
-          addResult(codex, 100, 'title');
-        } else if (titleLower.includes(queryLower)) {
-          // Partial match - score based on position and coverage
-          const coverage = queryLower.length / titleLower.length;
-          const position = titleLower.indexOf(queryLower);
-          const score = 80 - (position * 2) + (coverage * 20);
-          addResult(codex, Math.max(50, score), 'title');
-        } else if (fuzzy && this.fuzzyMatch(titleLower, queryLower)) {
-          addResult(codex, 30, 'title');
-        }
-      }
-    }
-    
-    // Content search (do this BEFORE keyword search so we get snippets)
-    if (searchIn.includes('content')) {
-      for (const codex of this.codexes.values()) {
-        if (codex.containsText(query)) {
-          const snippet = codex.getSnippet(query);
-          // Always count matches for better ranking
-          const matchCount = this.countMatches(codex, query);
-          // Score based on match count: base 45 + bonus for multiple matches
-          // More matches = higher relevance (up to +50 bonus)
-          const matchBonus = Math.min(50, matchCount * 2);
-          const score = 45 + matchBonus;
-          addResult(codex, score, 'content', snippet, matchCount);
-        }
-      }
-    }
-    
-    // Keyword search (lower priority, only adds if no content match)
-    if (searchIn.includes('keyword')) {
-      for (const [keyword, codexIds] of this.keywordIndex) {
-        if (keyword.includes(queryLower) || queryLower.includes(keyword)) {
-          const matchScore = keyword === queryLower ? 25 : 20;
-          for (const id of codexIds) {
-            const codex = this.get(id);
-            if (codex && !addedIds.has(codex.id)) {
-              addResult(codex, matchScore, 'keyword');
-            }
-          }
-        }
-      }
-    }
-    
-    // Series name search
-    if (searchIn.includes('series')) {
-      for (const [seriesName, codexes] of this.series) {
-        if (seriesName.toLowerCase().includes(queryLower)) {
-          for (const codex of codexes) {
-            if (!addedIds.has(codex.id)) {
-              addResult(codex, 15, 'series');
-            }
-          }
-        }
-      }
-    }
-    
-    // Sort by score and apply limit
-    return results
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    return this.searchWithTotal(query, options).results;
+  }
+
+  /**
+   * Search codexes and return both the limited results and the total match count in one pass.
+   * @param {string} query
+   * @param {SearchOptions} [options={}]
+   * @returns {{ results: SearchResult[], totalCount: number }}
+   */
+  searchWithTotal(query, options = {}) {
+    return runCodexSearch({
+      index: this.getSearchIndex(),
+      codexById: this.codexes,
+      collectionMap: this.collectionIndex,
+      query,
+      options,
+    });
   }
 
   /**
@@ -443,54 +424,10 @@ export class CodexRegistry {
    * @returns {number}
    */
   getTotalResultCount(query, options = {}) {
-    const { searchIn = ['title', 'keyword', 'content'], fuzzy = false } = options;
-    const queryLower = query.toLowerCase();
-    const matchedIds = new Set();
-    
-    // Title search
-    if (searchIn.includes('title')) {
-      for (const codex of this.codexes.values()) {
-        const titleLower = codex.title.toLowerCase();
-        if (titleLower === queryLower || titleLower.includes(queryLower)) {
-          matchedIds.add(codex.id);
-        } else if (fuzzy && this.fuzzyMatch(titleLower, queryLower)) {
-          matchedIds.add(codex.id);
-        }
-      }
-    }
-    
-    // Keyword search
-    if (searchIn.includes('keyword')) {
-      for (const [keyword, codexIds] of this.keywordIndex) {
-        if (keyword.includes(queryLower) || queryLower.includes(keyword)) {
-          for (const id of codexIds) {
-            matchedIds.add(id);
-          }
-        }
-      }
-    }
-    
-    // Series name search
-    if (searchIn.includes('series')) {
-      for (const [seriesName, codexes] of this.series) {
-        if (seriesName.toLowerCase().includes(queryLower)) {
-          for (const codex of codexes) {
-            matchedIds.add(codex.id);
-          }
-        }
-      }
-    }
-    
-    // Content search
-    if (searchIn.includes('content')) {
-      for (const codex of this.codexes.values()) {
-        if (!matchedIds.has(codex.id) && codex.containsText(query)) {
-          matchedIds.add(codex.id);
-        }
-      }
-    }
-    
-    return matchedIds.size;
+    return this.searchWithTotal(query, {
+      ...options,
+      limit: Math.max(1, this.codexes.size),
+    }).totalCount;
   }
 
   /**

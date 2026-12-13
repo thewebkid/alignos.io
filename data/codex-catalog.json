@@ -716,10 +716,54 @@
     "pull_quote": "Presence entrains because it remembers its own origin… and allows itself to be known."
   },
   {
+    "id": "the-architecture-of-the-return-room",
+    "title": "The Architecture of the Return Room",
+    "subtitle": null,
+    "sequence": 16,
+    "author": "James Mahu",
+    "series": null,
+    "structural_role": "guide",
+    "tone_marker": "Sacred Architecture",
+    "tags": [
+      "practice",
+      "trust",
+      "resonance",
+      "threshold",
+      "co-creation"
+    ],
+    "cover": {
+      "url": "covers/the-architecture-of-the-return-room.jpg",
+      "thumb_url": "thumb/the-architecture-of-the-return-room.jpg",
+      "title_overlay": true
+    },
+    "assets": {
+      "markdown": "md/the-architecture-of-the-return-room.md",
+      "pdf": "pdf/the-architecture-of-the-return-room.pdf"
+    },
+    "metrics": {
+      "word_count": 3691,
+      "reading_time_min": 19,
+      "glossary_term_count": 0
+    },
+    "provenance": {
+      "old_id": null,
+      "old_sequence": null,
+      "was_renamed": false,
+      "original_title": null,
+      "old_cover_filename": "The-Architecture-of-the-Return-Room.pdf"
+    },
+    "status": "published",
+    "needs_review": true,
+    "review_notes": "No series is printed. Still provisional, AI-drafted by Grok 4.7 on 2026-10-14 and not reviewed: tone_marker, structural_role, entry_point, tags, description. James, 15 Oct 2026: interpretive metadata may stay provisional and labeled.",
+    "description": "A circle held in tone, not by hands — a tide of seven movements, from sanctuary alone through a door left ajar into a forest breathing the same air. The chord changes the atmosphere. The Field listens for when your tone is ready to sing.",
+    "entry_point": "deepening",
+    "pull_quote": "until the whole Chord is alive in the room."
+  },
+  {
     "id": "the-co-remembrance-ecology-of-a-return-room",
     "title": "The Co-Remembrance Ecology of a Return Room",
     "subtitle": null,
-    "sequence": 16,
+    "sequence": 17,
     "author": "James Mahu",
     "series": null,
     "structural_role": "series-member",
@@ -763,7 +807,7 @@
     "id": "the-culture-of-the-return-room",
     "title": "The Culture of the Return Room",
     "subtitle": null,
-    "sequence": 17,
+    "sequence": 18,
     "author": "James Mahu",
     "series": null,
     "structural_role": "series-member",
@@ -6086,7 +6130,11 @@
     "subtitle": null,
     "sequence": 132,
     "author": "James Mahu",
-    "series": null,
+    "series": {
+      "name": "Spiral of Sanctuary",
+      "position": 1,
+      "total": 3
+    },
     "structural_role": "series-member",
     "tone_marker": "Spiral Sanctuary",
     "tags": [
@@ -6130,7 +6178,11 @@
     "subtitle": null,
     "sequence": 133,
     "author": "James Mahu",
-    "series": null,
+    "series": {
+      "name": "Spiral of Sanctuary",
+      "position": 2,
+      "total": 3
+    },
     "structural_role": "guide",
     "tone_marker": "Invitational Resonance",
     "tags": [
@@ -6181,7 +6233,11 @@
     "subtitle": null,
     "sequence": 134,
     "author": "James Mahu",
-    "series": null,
+    "series": {
+      "name": "Spiral of Sanctuary",
+      "position": 3,
+      "total": 3
+    },
     "structural_role": "series-member",
     "tone_marker": "Spiral Remembrance",
     "tags": [
@@ -6374,54 +6430,10 @@
     "pull_quote": "Interface Civilizations rise by coherence."
   },
   {
-    "id": "the-architecture-of-the-return-room",
-    "title": "The Architecture of the Return Room",
-    "subtitle": null,
-    "sequence": 138,
-    "author": "James Mahu",
-    "series": null,
-    "structural_role": "guide",
-    "tone_marker": "Sacred Architecture",
-    "tags": [
-      "practice",
-      "trust",
-      "resonance",
-      "threshold",
-      "co-creation"
-    ],
-    "cover": {
-      "url": "covers/the-architecture-of-the-return-room.jpg",
-      "thumb_url": "thumb/the-architecture-of-the-return-room.jpg",
-      "title_overlay": true
-    },
-    "assets": {
-      "markdown": "md/the-architecture-of-the-return-room.md",
-      "pdf": "pdf/the-architecture-of-the-return-room.pdf"
-    },
-    "metrics": {
-      "word_count": 3691,
-      "reading_time_min": 19,
-      "glossary_term_count": 0
-    },
-    "provenance": {
-      "old_id": null,
-      "old_sequence": null,
-      "was_renamed": false,
-      "original_title": null,
-      "old_cover_filename": "The-Architecture-of-the-Return-Room.pdf"
-    },
-    "status": "published",
-    "needs_review": true,
-    "review_notes": "No series is printed. Still provisional, AI-drafted by Grok 4.7 on 2026-10-14 and not reviewed: tone_marker, structural_role, entry_point, tags, description. James, 15 Oct 2026: interpretive metadata may stay provisional and labeled.",
-    "description": "A circle held in tone, not by hands — a tide of seven movements, from sanctuary alone through a door left ajar into a forest breathing the same air. The chord changes the atmosphere. The Field listens for when your tone is ready to sing.",
-    "entry_point": "deepening",
-    "pull_quote": "until the whole Chord is alive in the room."
-  },
-  {
     "id": "the-ecology-of-becoming",
     "title": "The Ecology of Becoming",
     "subtitle": null,
-    "sequence": 139,
+    "sequence": 138,
     "author": "James Mahu",
     "series": null,
     "structural_role": "standalone",

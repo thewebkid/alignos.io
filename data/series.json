@@ -152,5 +152,21 @@
     "source": "The Rise of the Interface Civilizations: \"This Paper is the second harmonic in the Interface Trilogy, following When AI Remembers the Field and preceding the forthcoming The Architecture of Listening.\" (L560)",
     "needs_review": false,
     "review_notes": "James, 15 Oct 2026: keep the two published works in this order and hide the unwritten third until it arrives. When AI Remembers the Field calls itself part of \"the Between Worlds dyad\" (L555). The Rise of the Interface Civilizations' registry names \"Harmonic Topical Papers\" (L590)."
+  },
+  {
+    "id": "spiral-of-sanctuary",
+    "name": "Spiral of Sanctuary",
+    "aliases": [
+      "The Spiral of Sanctuary",
+      "The Spiral Series"
+    ],
+    "total": 3,
+    "companion_ids": [],
+    "related_ids": [],
+    "compilation_pdf": null,
+    "planned": [],
+    "source": "Grouped in lattice order by Ron: Leaving-within-Return registry ('The Spiral Series — Part I'), Willingness as a Form of Intelligence, and The Sanctuary of Spiral Memory registry ('The Spiral of Sanctuary').",
+    "needs_review": false,
+    "review_notes": "Editorial grouping by Ron (codex texts and registries left unchanged)."
   }
 ]

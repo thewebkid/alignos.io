@@ -14,6 +14,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { stripLeadingCoverImage } from '../src/lib/markdown-export.js';
+import { buildSearchIndex, serializeSearchIndex } from '../src/lib/codex-search.js';
+import { GlossaryManager, extractDefinitionBoxes } from '../src/lib/glossary.js';
 import { resolveSeries } from './series-registry.js';
 import { resolveCollections } from './collections.js';
 import { resolveAliases } from './codex-aliases.js';
@@ -34,6 +36,8 @@ const OUTPUT_META_FILE = path.join(OUTPUT_DIR, 'codex-lattice-meta.json');
 const OUTPUT_SERIES_FILE = path.join(OUTPUT_DIR, 'series.json');
 const OUTPUT_COLLECTIONS_FILE = path.join(OUTPUT_DIR, 'collections.json');
 const OUTPUT_ALIASES_FILE = path.join(OUTPUT_DIR, 'codex-aliases.json');
+const OUTPUT_SEARCH_INDEX_FILE = path.join(OUTPUT_DIR, 'codex-search-index.json');
+const OUTPUT_GLOSSARY_INDEX_FILE = path.join(OUTPUT_DIR, 'glossary-index.json');
 const CODEX_CONTENT_DIR = path.join(CLIENT_DIR, 'public', 'codex-content');
 
 const CORE_VOCABULARY = [
@@ -352,6 +356,16 @@ async function build() {
   await fs.writeFile(OUTPUT_COLLECTIONS_FILE, JSON.stringify(publishedCollections, null, 2));
   await fs.writeFile(OUTPUT_ALIASES_FILE, JSON.stringify(aliases, null, 2));
 
+  // Prebuilt BM25 search index shared by client and MCP server
+  const searchIndex = buildSearchIndex(codexes);
+  const searchIndexJson = JSON.stringify(serializeSearchIndex(searchIndex));
+  await fs.writeFile(OUTPUT_SEARCH_INDEX_FILE, searchIndexJson);
+  const searchIndexSize = (await fs.stat(OUTPUT_SEARCH_INDEX_FILE)).size;
+
+  // Unified glossary index: Living Glossary + in-codex Definition Boxes
+  const glossaryEntries = buildGlossaryIndex(codexes);
+  await fs.writeFile(OUTPUT_GLOSSARY_INDEX_FILE, JSON.stringify(glossaryEntries, null, 2));
+
   let contentFilesWritten = 0;
   for (const codex of codexes) {
     const contentFile = path.join(CODEX_CONTENT_DIR, `${codex.id}.json`);
@@ -364,11 +378,67 @@ async function build() {
   console.log(`Lattice built: ${codexes.length} codexes in ${elapsed}s`);
   console.log(`  Full: ${OUTPUT_FILE} (${(fullSize / 1024 / 1024).toFixed(2)} MB)`);
   console.log(`  Meta: ${OUTPUT_META_FILE} (${(metaSize / 1024).toFixed(0)} KB)`);
+  console.log(`  Search index: ${OUTPUT_SEARCH_INDEX_FILE} (${(searchIndexSize / 1024).toFixed(0)} KB)`);
+  console.log(`  Glossary index: ${OUTPUT_GLOSSARY_INDEX_FILE} (${glossaryEntries.length} entries)`);
   console.log(`  Series: ${OUTPUT_SERIES_FILE} (${publishedSeries.length} series)`);
   console.log(`  Collections: ${OUTPUT_COLLECTIONS_FILE} (${publishedCollections.length} collections)`);
   console.log(`  Aliases: ${OUTPUT_ALIASES_FILE} (${Object.keys(aliases).length} retired ids)`);
   console.log(`  Content files: ${contentFilesWritten}`);
   console.log('─'.repeat(50) + '\n');
+}
+
+export function buildGlossaryIndex(codexes) {
+  const entries = [];
+  const livingCodex = codexes.find((c) => c.id === 'the-living-glossary-of-the-field');
+  const manager = new GlossaryManager();
+
+  if (livingCodex) {
+    manager.parseGlossary(livingCodex.markdown);
+  }
+  for (const codex of codexes) {
+    if (codex.glossaryTerms?.length) {
+      manager.trackUsage(codex.id, codex.glossaryTerms);
+    }
+  }
+
+  if (livingCodex) {
+    for (const item of manager.getAllTerms()) {
+      entries.push({
+        term: item.term,
+        aliases: item.aliases || [],
+        source: 'living-glossary',
+        codexId: livingCodex.id,
+        codexTitle: livingCodex.title,
+        readerUrl: livingCodex.canonicalUrl || codexUrl(livingCodex.id),
+        heading: item.term,
+        essence: item.essence,
+        fieldDesire: item.fieldDesire || null,
+        relatedTerms: item.relatedTerms || [],
+        usedInCodexIds: manager.getCodexesUsingTerm(item.term),
+      });
+    }
+  }
+
+  for (const codex of codexes) {
+    if (codex.id === 'the-living-glossary-of-the-field') continue;
+    for (const box of extractDefinitionBoxes(codex.markdown)) {
+      entries.push({
+        term: box.term,
+        aliases: [],
+        source: 'definition-box',
+        codexId: codex.id,
+        codexTitle: codex.title,
+        readerUrl: codex.canonicalUrl || codexUrl(codex.id),
+        heading: box.heading,
+        essence: box.definition,
+        fieldDesire: null,
+        relatedTerms: [],
+        usedInCodexIds: manager.getCodexesUsingTerm(box.term),
+      });
+    }
+  }
+
+  return entries;
 }
 
 const invokedDirectly = process.argv[1]

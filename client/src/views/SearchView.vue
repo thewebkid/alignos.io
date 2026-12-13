@@ -2,6 +2,7 @@
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { markdown2Html } from '../lib/markdown'
+import { getHighlightTerms } from '../lib/codex-search.js'
 import { cdnUrl } from '../lib/cdn-config.js'
 import {track} from '../lib/tracker.js';
 import CoverOverlay from '../components/CoverOverlay.vue'
@@ -29,6 +30,7 @@ const allResults = computed(() => {
   return codexRegistry.search(query.value, {
     limit: 1000, // High limit for full results
     searchIn,
+    titleOnly: titleOnly.value,
     includeMatchCount: true
   })
 })
@@ -117,9 +119,13 @@ const getHighlightedSnippet = (result) => {
   // Remove any <img> tags that may have been generated
   html = html.replace(/<img[^>]*>/gi, '')
 
-  // Highlight matching text
-  const regex = new RegExp(`(${escapeRegex(query.value)})`, 'gi')
-  return html.replace(regex, '<mark>$1</mark>')
+  // Highlight matching terms inside text nodes (never inside HTML tags)
+  const terms = getHighlightTerms(query.value)
+  if (terms.length === 0) return html
+  const regex = new RegExp(`(${terms.map(escapeRegex).join('|')})`, 'gi')
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, text) =>
+    tag || text.replace(regex, '<mark>$1</mark>')
+  )
 }
 
 const escapeRegex = (string) => {

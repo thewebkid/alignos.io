@@ -14,9 +14,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: client/package-lock.json
+          cache-dependency-path: |
+            client/package-lock.json
+            api/package-lock.json
       - run: npm ci
         working-directory: client
+      # api/ has its own package.json (MCP SDK + zod); tests/unit/mcp.test.js imports api/mcp.js
+      - run: npm ci
+        working-directory: api
       - run: npm test
         working-directory: client
 
