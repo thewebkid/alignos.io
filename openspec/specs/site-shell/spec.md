@@ -55,6 +55,7 @@ The site SHALL serve these routes:
 | `/papers` | Papers |
 | `/faq` | FAQ |
 | `/arc-of-difference` | The Arc of Difference |
+| `/connect` | Connect your AI |
 
 In-app links that lead to the lattice (reader "back"/"browse" actions, search empty states) SHALL go to `/lattice`. Unknown paths SHALL go to the home page.
 
@@ -126,9 +127,13 @@ Text size SHALL scale all text on every page (headings, body text, navigation, b
 - **THEN** the first paint is already at the larger size
 
 ### Requirement: Footer
-Every page SHALL end with a footer that shows the line "You are not asked to arrive complete. Only to return willing." and a contact link `mailto:info@alignos.io`. The footer MUST NOT reference `contact@alignos.io`, a contact form, or a newsletter. The footer SHALL link to the machine-readable entry point for AI readers (`/llms.txt`) and to Coherence Across Scales.
+Every page SHALL end with a footer that shows the line "You are not asked to arrive complete. Only to return willing." and a contact link `mailto:info@alignos.io`. The footer MUST NOT reference `contact@alignos.io`, a contact form, or a newsletter. The footer SHALL provide a "Connect your AI" control that opens the MCP connection dialog, link to the machine-readable entry point for AI readers (`/llms.txt`) labelled `llms.txt`, and link to Coherence Across Scales.
 
 #### Scenario: Contact link
 - **WHEN** a visitor activates the footer's contact link
 - **THEN** it opens a mail draft to `info@alignos.io`
+
+#### Scenario: Connect your AI control and llms.txt link in footer
+- **WHEN** a visitor inspects the footer
+- **THEN** "Connect your AI" opens the MCP connection dialog showing `https://alignos.io/mcp`, and the `/llms.txt` link is labelled `llms.txt`
 
