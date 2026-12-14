@@ -7,15 +7,15 @@ Exposes the Alignos corpus to AI assistants over a public, read-only, unauthenti
 ## ADDED Requirements
 
 ### Requirement: Public stateless MCP endpoint
-The server SHALL expose an unauthenticated, read-only Streamable HTTP MCP endpoint at `/mcp` that accepts JSON-RPC 2.0 `POST` requests without requiring login, cookies, or session persistence. Unsupported HTTP methods on `/mcp` SHALL return `405 Method Not Allowed`.
+The server SHALL expose an unauthenticated, read-only Streamable HTTP MCP endpoint at `/mcp` that accepts JSON-RPC 2.0 `POST` requests without requiring login, cookies, or session persistence. Unsupported HTTP methods on `/mcp` SHALL return `405 Method Not Allowed` with a JSON-RPC error message noting that `/mcp` is a Streamable HTTP MCP endpoint (not a web page) and pointing to `https://alignos.io/connect.md` for no-authentication setup instructions.
 
 #### Scenario: Initialize handshake without auth
 - **WHEN** an MCP client sends an `initialize` JSON-RPC `POST` request to `/mcp` with no `Authorization` header
 - **THEN** the server responds with `200 OK`, server capabilities, and server `instructions`
 
-#### Scenario: Non-POST request rejected cleanly
+#### Scenario: Non-POST request rejected cleanly with setup pointer
 - **WHEN** a client sends a `DELETE` or unsupported `GET` request to `/mcp`
-- **THEN** the server responds with `405 Method Not Allowed`
+- **THEN** the server responds with `405 Method Not Allowed` and a JSON-RPC error message referencing `https://alignos.io/connect.md`
 
 ### Requirement: Light factual server instructions
 The MCP `initialize` response SHALL include concise, factual `instructions` stating that codex texts are by James Mahu with Lumina, `https://alignos.io/codex/{id}` links are canonical for humans, tone markers and descriptions are interpretive navigation hints rather than source truth, and the assistant is free to follow the human's preferred pace and tone. The instructions MUST NOT prescribe rigid scripts or mythopoetic rules.
