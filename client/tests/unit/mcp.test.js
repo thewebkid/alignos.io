@@ -5,6 +5,8 @@ import mcpHandler from '../../../api/mcp.js'
 import notFoundHandler from '../../../api/not-found.js'
 import {
   CONNECT_GUIDE_URL,
+  CONNECT_PAGE_URL,
+  LLMS_TXT_URL,
   MCP_METHOD_NOT_ALLOWED_MESSAGE,
   MCP_URL,
   STARTER_PROMPTS,
@@ -379,9 +381,13 @@ describe('public stateless MCP server', () => {
     // Shared walkthrough prompt stays concise and carries the load-bearing facts inline
     const prompt = buildAiWalkthroughPrompt()
     const wordCount = prompt.trim().split(/\s+/).length
-    expect(wordCount).toBeLessThanOrEqual(95)
+    expect(wordCount).toBeLessThanOrEqual(120)
+    expect(prompt).toContain(CONNECT_PAGE_URL)
     expect(prompt).toContain(CONNECT_GUIDE_URL)
+    expect(prompt).toContain(LLMS_TXT_URL)
     expect(prompt).toContain(MCP_URL)
+    expect(prompt).toMatch(/do not send me to another app/i)
+    expect(prompt).toMatch(/If that menu is missing, do not stop/i)
     expect(prompt).toMatch(/No authentication/i)
     expect(prompt).toMatch(/OAuth/i)
 
@@ -399,6 +405,10 @@ describe('public stateless MCP server', () => {
     expect(connectHeader?.headers).toContainEqual({
       key: 'Content-Type',
       value: 'text/plain; charset=utf-8',
+    })
+    expect(connectHeader?.headers).toContainEqual({
+      key: 'Content-Disposition',
+      value: 'inline',
     })
   })
 })

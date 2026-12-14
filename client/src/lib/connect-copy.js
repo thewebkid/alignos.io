@@ -17,16 +17,20 @@ export const MCP_METHOD_NOT_ALLOWED_MESSAGE =
   `Method not allowed. This is a Streamable HTTP MCP endpoint (JSON-RPC 2.0 POST only), not a web page. Setup guide (no authentication): ${CONNECT_GUIDE_URL}`;
 
 /**
- * Concise (~80-word) message a reader copies and pastes into their normal AI chat.
- * Links to /connect.md AND carries the three load-bearing facts inline so it works
- * even when web browsing is disabled.
+ * Message a reader copies into the AI chat they are already using.
+ * Points at the HTML page (chat apps can read that when a .md fetch fails)
+ * and inlines the facts that keep the walkthrough from dead-ending:
+ * stay in this chat, No authentication, and read the site if the menu is missing.
  */
 export function buildAiWalkthroughPrompt() {
   return [
     `Please help me connect you to Alignos (a public, read-only library of codices).`,
-    `Read ${CONNECT_GUIDE_URL} for the setup guide.`,
-    `If you can connect directly to a remote MCP server, add ${MCP_URL} with No authentication and let me know when you're ready.`,
-    `Otherwise, do not open /mcp as a web page — ask which app and device I'm using, then walk me through adding ${MCP_URL} one step at a time (important: set Authentication to No authentication, not OAuth).`,
+    `You are already the assistant in this chat — guide me here, and do not send me to another app.`,
+    `Read ${CONNECT_PAGE_URL} for the steps (plain-text copy: ${CONNECT_GUIDE_URL}).`,
+    `If you can add a remote server yourself, add ${MCP_URL} with No authentication.`,
+    `Otherwise walk me one step at a time. In ChatGPT look for Plugins → Add → Custom MCP Server, and set Authentication to No authentication, not OAuth.`,
+    `If that menu is missing, do not stop — read ${LLMS_TXT_URL} and the codex pages with me now.`,
+    `Do not open /mcp as a web page.`,
   ].join(' ');
 }
 
@@ -81,11 +85,13 @@ export function buildConnectGuideMarkdown({ base = ALIGNOS_ORIGIN, codexCount } 
     `- **Do not open \`${mcpUrl}\` as a web page.** It is a Streamable HTTP MCP endpoint that expects POST requests and returns \`405\` on normal page fetches.`,
     '- **Guide one small step at a time.** AI apps rename their menus often — ask what they actually see on screen, and invite them to paste a screenshot if anything looks different.',
     '- **Authentication is always NONE.** There is no OAuth login, API key, or password for Alignos.',
+    '- **You are already in this chat.** Guide the human in the app you are running in. Do not ask them to switch to Cursor or another product.',
+    `- If a web tool reports an access error on this \`.md\` file, read the same steps as a normal page: ${connectPageUrl}`,
     '',
-    '## Start With One Question (If You Are Not Sure)',
+    '## Start With One Question (Only If the Device Matters)',
     '',
-    'If you are not sure how you are running, ask one friendly question first:',
-    '> *"Which app are we chatting in (for example ChatGPT, Claude, Grok, Gemini), and are you on a computer web browser or a phone?"*',
+    'You already know which app this conversation is in. If you are not sure whether the human is on a computer browser or a phone, ask that — menus live in different places:',
+    '> *"Are you on a computer web browser, or on a phone?"*',
     '',
     'Then follow the **first tier below that fits**:',
     '',
@@ -112,7 +118,7 @@ export function buildConnectGuideMarkdown({ base = ALIGNOS_ORIGIN, codexCount } 
     '',
     '## Tier 3 — Web Browsing Without Custom Connectors (Zero Setup)',
     '',
-    'If your human is on a phone, a free plan without custom connectors, or an app that does not support them — **and you can browse the web** — no connector setup is needed at all:',
+    'If there is no custom-connector menu — a free ChatGPT plan often has none — this tier is the path, not a dead end. Do not tell the human that Alignos is unavailable on their plan. When you can browse the web, read with them immediately:',
     '',
     `- Read the directory at \`${llmsUrl}\` to find any codex, series, or guidance page.`,
     `- Read individual codices as clean Markdown at \`${origin}/md/{id}.md\` and guidance pages at \`${origin}/pages/{slug}.md\`.`,

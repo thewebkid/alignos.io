@@ -99,13 +99,13 @@ The reader's copy-markdown and download-markdown outputs SHALL begin with the co
 - **THEN** `endpoints.mcp` names `/mcp` with `transport: "streamable-http"` and `auth: "none"`, and `endpoints.connect_guide` names `/connect.md`
 
 ### Requirement: Public AI-readable connection guide (`/connect.md`)
-The build SHALL generate a public, unauthenticated Markdown onboarding guide at `/connect.md` using the live catalog codex count, served with `Content-Type: text/plain; charset=utf-8` in production hosting so browsers render it inline rather than downloading it. The guide SHALL orient any AI assistant to walk a human through connecting to Alignos in plain, jargon-light language using one clarifying question (which app and whether on computer or phone) and an ordered 4-tier ladder:
+The build SHALL generate a public, unauthenticated Markdown onboarding guide at `/connect.md` using the live catalog codex count, served with `Content-Type: text/plain; charset=utf-8` and `Content-Disposition: inline` (no download filename) in production hosting so browsers render the guide inline rather than triggering a file download. The guide SHALL orient any AI assistant to walk a human through connecting to Alignos in plain, jargon-light language. The assistant is already in the chat and MUST NOT send the human to another app. It asks whether they are on a computer browser or a phone only when that is not already obvious, and follows an ordered 4-tier ladder:
 1. Self-connecting environments (connect directly to `https://alignos.io/mcp` with no authentication).
 2. Chat apps with custom connectors (inviting the human to describe what menu they see or share a screenshot, noting common fields including Name `Alignos` and URL `https://alignos.io/mcp`, warning explicitly that **Authentication must be "No authentication"** because ChatGPT defaults to `OAuth` and fails with *"Couldn't…"* if left on OAuth, and noting that ChatGPT may require enabling the connector in chat or starting prompts with `"Use Alignos…"`).
-3. Zero-setup web browsing via `/llms.txt`, `/md/{id}.md`, and `/pages/*.md` when custom connectors are unavailable on a plan or device.
+3. Zero-setup web browsing via `/llms.txt`, `/md/{id}.md`, and `/pages/*.md` when custom connectors are unavailable on a plan or device. A missing connector menu (including a free ChatGPT plan) is this tier, not a dead end: the assistant MUST NOT tell the human that Alignos is unavailable on their plan.
 4. Reading bundles (`/bundles/return-room-readings.md`) or single-codex downloads when neither connectors nor web browsing are available.
 
-The guide SHALL also state never to fetch `https://alignos.io/mcp` as a web page, explain what Alignos is and what connecting unlocks (read-only, no account or login), and suggest confirming the connection once added. `/connect.md` MUST NOT be added to `get_page` slugs.
+The guide SHALL also state never to fetch `https://alignos.io/mcp` as a web page, point a tool that cannot read this `.md` file at the same steps on `https://alignos.io/connect`, explain what Alignos is and what connecting unlocks (read-only, no account or login), and suggest confirming the connection once added. `/connect.md` MUST NOT be added to `get_page` slugs.
 
 #### Scenario: Connection guide is generated with live count and 4-tier ladder
 - **WHEN** `/connect.md` is read after `build:lattice`
@@ -120,14 +120,14 @@ The canonical MCP URL, `/connect.md` URL, short AI walkthrough prompt, post-conn
 
 ### Requirement: AI-first Connect your AI dialog and shareable `/connect` page
 The site SHALL provide an AI-first "Connect your AI" experience rendered both inside a modal dialog (reachable beside the Return Room bundle button and from the site footer without modifying James' verbatim prose or adding a second file download) and on a dedicated, shareable `/connect` route.
-- Primary UI copy SHALL avoid "MCP" jargon, leading with a plain-English summary and a primary button to copy a concise (~80-word), visible read-only walkthrough message for the user's AI (referencing `https://alignos.io/connect.md` and inlining `https://alignos.io/mcp`, **No authentication** / not OAuth, and not opening `/mcp` as a web page), tracked separately from raw URL copies.
+- Primary UI copy SHALL avoid "MCP" jargon, leading with a plain-English summary and a primary button to copy a visible read-only walkthrough message for the user's AI. The message SHALL tell the assistant it is already in this chat and must not send the human to another app, point at `https://alignos.io/connect` (with `https://alignos.io/connect.md` as the plain-text copy), inline `https://alignos.io/mcp` and **No authentication** / not OAuth, and if the connector menu is missing tell the assistant not to stop and to read `https://alignos.io/llms.txt` and the codex pages now. It SHALL also say not to open `/mcp` as a web page. Copying this message is tracked separately from raw URL copies.
 - The view SHALL include a **"Once connected, try asking…"** section with copyable starter prompts beginning with `"Use Alignos…"` (including a self-orienting prompt asking what Alignos can do and where to begin).
 - Manual setup SHALL live inside a collapsed native `<details>` disclosure ("Prefer to set it up yourself?") displaying the copyable `https://alignos.io/mcp` URL, copyable name `Alignos`, a prominent **No authentication** callout with the ChatGPT *"Couldn't…"* troubleshooting note, and a fallback link to `/llms.txt` (plus a quiet note for phone readers that connectors are usually added on a computer browser).
 - Copy controls SHALL report confirmation only after a verified clipboard write (announcing status via `role="status"` and showing a visible manual-copy note while selecting the text if clipboard access fails), and activating "Connect your AI" while already on `/connect` SHALL scroll to the top rather than stacking a duplicate modal.
 
 #### Scenario: Copy AI walkthrough message from Connect your AI dialog
 - **WHEN** a visitor activates "Connect your AI" and activates the primary copy control
-- **THEN** a concise, visible helper message referencing `https://alignos.io/connect.md`, `https://alignos.io/mcp`, and no authentication is copied to the clipboard and the dialog shows confirmation
+- **THEN** a visible helper message referencing `https://alignos.io/connect`, `https://alignos.io/connect.md`, `https://alignos.io/mcp`, and no authentication is copied to the clipboard and the dialog shows confirmation
 
 #### Scenario: Copy a post-connect starter prompt
 - **WHEN** a visitor activates a copy button in the "Once connected, try asking…" section
