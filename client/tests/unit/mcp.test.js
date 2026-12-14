@@ -3,6 +3,13 @@ import http from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import mcpHandler from '../../../api/mcp.js'
 import notFoundHandler from '../../../api/not-found.js'
+import {
+  CONNECT_GUIDE_URL,
+  MCP_METHOD_NOT_ALLOWED_MESSAGE,
+  MCP_URL,
+  STARTER_PROMPTS,
+  buildAiWalkthroughPrompt,
+} from '../../src/lib/connect-copy.js'
 
 let server
 let baseUrl
@@ -89,13 +96,30 @@ describe('public stateless MCP server', () => {
     }
   })
 
-  it('handles OPTIONS CORS, rejects GET/DELETE with 405, enforces body limit, and accepts Accept: application/json', async () => {
+  it('handles OPTIONS CORS, rejects non-HTML GET/DELETE with 405 + guide pointer, redirects browser HTML GET to /connect, enforces body limit, and accepts Accept: application/json', async () => {
     const opt = await fetch(`${baseUrl}/mcp`, { method: 'OPTIONS' })
     expect(opt.status).toBe(204)
     expect(opt.headers.get('access-control-allow-origin')).toBe('*')
 
     const getRes = await fetch(`${baseUrl}/mcp`, { method: 'GET' })
     expect(getRes.status).toBe(405)
+    const getBody = await getRes.json()
+    expect(getBody.error.message).toBe(MCP_METHOD_NOT_ALLOWED_MESSAGE)
+    expect(getBody.error.message).toContain(CONNECT_GUIDE_URL)
+
+    const sseGetRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream' },
+    })
+    expect(sseGetRes.status).toBe(405)
+
+    const browserGetRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'GET',
+      headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      redirect: 'manual',
+    })
+    expect(browserGetRes.status).toBe(302)
+    expect(browserGetRes.headers.get('location')).toBe('/connect')
 
     const delRes = await fetch(`${baseUrl}/mcp`, { method: 'DELETE' })
     expect(delRes.status).toBe(405)
@@ -290,15 +314,19 @@ describe('public stateless MCP server', () => {
     expect(page.payload.markdown).toContain('Return Room')
   })
 
-  it('advertises https://alignos.io/mcp near the top of llms.txt, in API, and in llms.json', () => {
+  it('advertises https://alignos.io/mcp and /connect.md near the top of llms.txt, in API, and in llms.json', () => {
     const llmsTxt = fs.readFileSync(new URL('../../public/llms.txt', import.meta.url), 'utf8')
-    const mcpTopIdx = llmsTxt.indexOf('https://alignos.io/mcp')
+    const mcpTopIdx = llmsTxt.indexOf(MCP_URL)
+    const connectTopIdx = llmsTxt.indexOf(CONNECT_GUIDE_URL)
     const startHereIdx = llmsTxt.indexOf('## Start here')
     const apiIdx = llmsTxt.indexOf('## API')
 
     expect(mcpTopIdx).toBeGreaterThan(-1)
     expect(mcpTopIdx).toBeLessThan(startHereIdx)
-    expect(llmsTxt.slice(apiIdx)).toContain('https://alignos.io/mcp')
+    expect(connectTopIdx).toBeGreaterThan(-1)
+    expect(connectTopIdx).toBeLessThan(startHereIdx)
+    expect(llmsTxt.slice(apiIdx)).toContain(MCP_URL)
+    expect(llmsTxt.slice(apiIdx)).toContain(CONNECT_GUIDE_URL)
 
     const llmsJson = JSON.parse(
       fs.readFileSync(new URL('../../public/llms.json', import.meta.url), 'utf8')
@@ -307,6 +335,58 @@ describe('public stateless MCP server', () => {
       url: '/mcp',
       transport: 'streamable-http',
       auth: 'none',
+    })
+    expect(llmsJson.endpoints.connect_guide).toMatchObject({
+      url: '/connect.md',
+      fullUrl: CONNECT_GUIDE_URL,
+    })
+  })
+
+  it('generates /connect.md with live codex count, 4-tier ladder, and zero cross-surface drift', async () => {
+    const connectMd = fs.readFileSync(new URL('../../public/connect.md', import.meta.url), 'utf8')
+    const meta = JSON.parse(
+      fs.readFileSync(new URL('../../src/generated/codex-lattice-meta.json', import.meta.url), 'utf8')
+    )
+
+    expect(connectMd).toContain(`all ${meta.length} published codices`)
+    expect(connectMd).toContain(MCP_URL)
+    expect(connectMd).toMatch(/No authentication/i)
+    expect(connectMd).toMatch(/OAuth/i)
+    expect(connectMd).toContain('Couldn’t')
+    expect(connectMd).toContain('Tier 1')
+    expect(connectMd).toContain('Tier 2')
+    expect(connectMd).toContain('Tier 3')
+    expect(connectMd).toContain('Tier 4')
+    expect(connectMd).toContain('https://alignos.io/llms.txt')
+    expect(connectMd).toContain('https://alignos.io/bundles/return-room-readings.md')
+
+    // /connect.md stays out of get_page slugs (onboarding guide, not a verbatim James guidance page)
+    const pages = await callTool('get_page', {})
+    expect(pages.payload.pages.map((p) => p.slug)).not.toContain('connect')
+
+    // Shared walkthrough prompt stays concise and carries the load-bearing facts inline
+    const prompt = buildAiWalkthroughPrompt()
+    const wordCount = prompt.trim().split(/\s+/).length
+    expect(wordCount).toBeLessThanOrEqual(95)
+    expect(prompt).toContain(CONNECT_GUIDE_URL)
+    expect(prompt).toContain(MCP_URL)
+    expect(prompt).toMatch(/No authentication/i)
+    expect(prompt).toMatch(/OAuth/i)
+
+    // Post-connect starter prompts all begin with "Use Alignos"
+    expect(STARTER_PROMPTS.length).toBeGreaterThanOrEqual(3)
+    for (const starter of STARTER_PROMPTS) {
+      expect(starter.text.startsWith('Use Alignos')).toBe(true)
+    }
+
+    // Hosting serves /connect.md inline as text/plain
+    const vercelConfig = JSON.parse(
+      fs.readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8')
+    )
+    const connectHeader = (vercelConfig.headers || []).find((h) => h.source === '/connect.md')
+    expect(connectHeader?.headers).toContainEqual({
+      key: 'Content-Type',
+      value: 'text/plain; charset=utf-8',
     })
   })
 })

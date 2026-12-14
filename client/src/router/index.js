@@ -26,6 +26,12 @@ const routes = [
     meta: { title: 'Carry your reading' }
   },
   {
+    path: '/connect',
+    name: 'connect',
+    component: () => import('../views/ConnectView.vue'),
+    meta: { title: 'Connect your AI' }
+  },
+  {
     path: '/search',
     name: 'search',
     component: () => import('../views/SearchView.vue'),

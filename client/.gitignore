@@ -26,6 +26,7 @@ public/pages/
 public/llms.txt
 public/llms-full.txt
 public/llms.json
+public/connect.md
 
 # Editor directories and files
 .vscode/*

@@ -7,6 +7,7 @@
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createAlignosMcpServer } from './_mcp-server.js';
+import { MCP_METHOD_NOT_ALLOWED_MESSAGE } from '../client/src/lib/connect-copy.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -96,9 +97,23 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (req.method === 'GET') {
+    const accept = String(req.headers?.accept || '').toLowerCase();
+    const wantsHtml =
+      accept.includes('text/html') &&
+      !accept.includes('text/event-stream') &&
+      !accept.includes('application/json');
+    if (wantsHtml) {
+      res.statusCode = 302;
+      res.setHeader('Location', '/connect');
+      res.end();
+      return;
+    }
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
-    sendJsonError(res, 405, -32000, 'Method not allowed. Send JSON-RPC 2.0 POST requests to /mcp.');
+    sendJsonError(res, 405, -32000, MCP_METHOD_NOT_ALLOWED_MESSAGE);
     return;
   }
 
