@@ -17,6 +17,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { stripLeadingCoverImage } from '../src/lib/markdown-export.js';
+import { buildConnectGuideMarkdown } from '../src/lib/connect-copy.js';
 import { CANONICAL_BASE, codexUrl } from './canonical.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -274,6 +275,12 @@ const fullParts = [
 ];
 const fullSize = write('llms-full.txt', `${fullParts.join('\n\n')}\n`);
 
+// connect.md — public AI onboarding guide (kept out of get_page; generated with live codex count)
+const connectGuideSize = write(
+  'connect.md',
+  buildConnectGuideMarkdown({ base: CANONICAL_BASE, codexCount: codexes.length })
+);
+
 // llms.json
 const metaSize = fs.statSync(path.join(GENERATED, 'codex-lattice-meta.json')).size;
 const latticeSize = fs.statSync(path.join(GENERATED, 'codex-lattice.json')).size;
@@ -291,6 +298,12 @@ const llmsJson = {
       transport: 'streamable-http',
       auth: 'none',
       description: 'Public, read-only, no-auth MCP server for searching, browsing, glossary lookup, and progressive section-by-section codex reading.',
+    },
+    connect_guide: {
+      url: '/connect.md',
+      fullUrl: url('/connect.md'),
+      size: kb(connectGuideSize),
+      description: 'Plain-language onboarding guide for AI assistants walking a human through connecting to Alignos (no authentication).',
     },
     llms_txt: { url: '/llms.txt', description: 'Start here: orientation and links to every page, codex, series, collection, and bundle.' },
     llms_full: { url: '/llms-full.txt', size: kb(fullSize), description: 'Guidance pages, series listing, and the full text of every published codex in one file.' },
@@ -361,6 +374,7 @@ const txt = [
   '## Connect via MCP',
   '',
   link('Alignos MCP Server', url('/mcp'), 'public, no-auth Streamable HTTP endpoint (search_codices, browse_lattice, get_codex, get_related_codices, lookup_glossary, get_page)'),
+  link('Connection guide for AIs', url('/connect.md'), 'step-by-step guide for helping a human connect (no authentication)'),
   '',
   '## Start here',
   '',
@@ -397,6 +411,7 @@ const txt = [
   '## API',
   '',
   link('MCP server', url('/mcp'), 'public, no-auth Streamable HTTP JSON-RPC endpoint'),
+  link('AI connection guide', url('/connect.md'), 'onboarding guide for AIs walking a human through setup'),
   link('llms.json', url('/llms.json'), 'everything here as JSON, with per-codex tone, series, collections, and metadata status'),
   link('Codex index', url('/api/codex-lattice-meta'), `JSON, ${kb(metaSize)}`),
   link('Full lattice', url('/api/codex-lattice'), `JSON with full markdown, ${kb(latticeSize)}`),
@@ -409,5 +424,5 @@ const txt = [
 ].join('\n');
 write('llms.txt', txt);
 
-console.log(`AI layer: ${bundleSizes.length} bundles, ${PAGES.length} pages, llms.txt, llms.json, llms-full.txt (${kb(fullSize)})`);
+console.log(`AI layer: ${bundleSizes.length} bundles, ${PAGES.length} pages, connect.md, llms.txt, llms.json, llms-full.txt (${kb(fullSize)})`);
 for (const [rel, size] of bundleSizes) console.log(`  ${rel}: ${kb(size)}`);

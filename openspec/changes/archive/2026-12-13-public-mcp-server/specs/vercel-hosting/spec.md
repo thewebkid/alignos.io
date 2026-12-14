@@ -32,3 +32,10 @@ Requests to `/.well-known/*` paths (including `/.well-known/oauth-protected-reso
 #### Scenario: OAuth discovery probe receives clean 404
 - **WHEN** an MCP client probes `GET /.well-known/oauth-protected-resource`
 - **THEN** the server responds with status `404` and does not return HTML
+
+### Requirement: /connect.md is served inline as plain text
+`vercel.json` SHALL configure a `Content-Type: text/plain; charset=utf-8` header on `/connect.md` so browsers render the guide inline instead of triggering a file download, while AI fetchers read it directly.
+
+#### Scenario: Browser opens /connect.md inline
+- **WHEN** a client fetches `/connect.md` on Vercel
+- **THEN** the response includes `Content-Type: text/plain; charset=utf-8`

@@ -25,6 +25,7 @@ const OUTPUT_FILES = [
   path.join(CLIENT_DIR, 'src', 'generated', 'glossary-index.json'),
   path.join(CLIENT_DIR, 'public', 'llms.txt'),
   path.join(CLIENT_DIR, 'public', 'llms.json'),
+  path.join(CLIENT_DIR, 'public', 'connect.md'),
 ];
 
 const INPUT_PATHS = [
@@ -36,6 +37,7 @@ const INPUT_PATHS = [
   path.join(CLIENT_DIR, 'src', 'content', 'pages'),
   path.join(CLIENT_DIR, 'scripts'),
   path.join(CLIENT_DIR, 'src', 'lib', 'codex-search.js'),
+  path.join(CLIENT_DIR, 'src', 'lib', 'connect-copy.js'),
   path.join(CLIENT_DIR, 'src', 'lib', 'glossary.js'),
   path.join(CLIENT_DIR, 'src', 'lib', 'markdown-export.js'),
 ];

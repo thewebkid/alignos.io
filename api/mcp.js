@@ -7,6 +7,7 @@
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createAlignosMcpServer } from './_mcp-server.js';
+import { MCP_METHOD_NOT_ALLOWED_MESSAGE } from '../client/src/lib/connect-copy.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -96,9 +97,31 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (req.method === 'GET') {
+    const accept = String(req.headers?.accept || '').toLowerCase();
+    // Only real browser navigations get the friendly redirect. AI fetch tools often send
+    // `Accept: text/html` too, but not Sec-Fetch-* / Upgrade-Insecure-Requests, and they need the
+    // machine-readable 405 that points at /connect.md rather than the client-rendered page.
+    const isBrowserNavigation =
+      req.headers?.['sec-fetch-mode'] === 'navigate' ||
+      req.headers?.['sec-fetch-dest'] === 'document' ||
+      req.headers?.['upgrade-insecure-requests'] === '1';
+    const wantsHtml =
+      accept.includes('text/html') &&
+      !accept.includes('text/event-stream') &&
+      !accept.includes('application/json');
+    res.setHeader('Vary', 'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade-Insecure-Requests');
+    if (wantsHtml && isBrowserNavigation) {
+      res.statusCode = 302;
+      res.setHeader('Location', '/connect');
+      res.end();
+      return;
+    }
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
-    sendJsonError(res, 405, -32000, 'Method not allowed. Send JSON-RPC 2.0 POST requests to /mcp.');
+    sendJsonError(res, 405, -32000, MCP_METHOD_NOT_ALLOWED_MESSAGE);
     return;
   }
 

@@ -1,21 +1,25 @@
-# Spec Delta
+# mcp-server Specification
 
 ## Purpose
 
 Exposes the Alignos corpus to AI assistants over a public, read-only, unauthenticated Model Context Protocol (MCP) endpoint so readers and their AI companions can search, browse, look up definitions, and read codices progressively without manual file uploads.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Public stateless MCP endpoint
-The server SHALL expose an unauthenticated, read-only Streamable HTTP MCP endpoint at `/mcp` that accepts JSON-RPC 2.0 `POST` requests without requiring login, cookies, or session persistence. Unsupported HTTP methods on `/mcp` SHALL return `405 Method Not Allowed`.
+The server SHALL expose an unauthenticated, read-only Streamable HTTP MCP endpoint at `/mcp` that accepts JSON-RPC 2.0 `POST` requests without requiring login, cookies, or session persistence. Unsupported HTTP methods on `/mcp` SHALL return `405 Method Not Allowed` with a flat, factual JSON-RPC error message noting that `/mcp` is a Streamable HTTP MCP endpoint (not a web page) and referencing `https://alignos.io/connect.md` (no authentication), except that a real browser navigation `GET /mcp` request (`Accept: text/html` without `text/event-stream` or `application/json`, accompanied by browser navigation headers such as `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`, or `Upgrade-Insecure-Requests: 1`) SHALL redirect (`302 Found`) to `/connect`. Non-browser fetch tools that send `Accept: text/html` without navigation headers SHALL continue to receive `405` so AI fetchers see the `/connect.md` pointer.
 
 #### Scenario: Initialize handshake without auth
 - **WHEN** an MCP client sends an `initialize` JSON-RPC `POST` request to `/mcp` with no `Authorization` header
 - **THEN** the server responds with `200 OK`, server capabilities, and server `instructions`
 
-#### Scenario: Non-POST request rejected cleanly
-- **WHEN** a client sends a `DELETE` or unsupported `GET` request to `/mcp`
-- **THEN** the server responds with `405 Method Not Allowed`
+#### Scenario: Non-POST protocol or AI-fetch request rejected cleanly with factual setup pointer
+- **WHEN** a client sends a `DELETE`, `GET` with `Accept: text/event-stream`, bare `GET`, or an AI fetch `GET` with `Accept: text/html` and no browser navigation headers to `/mcp`
+- **THEN** the server responds with `405 Method Not Allowed` and a factual JSON-RPC error message referencing `https://alignos.io/connect.md`
+
+#### Scenario: Real browser navigation to /mcp redirects to /connect
+- **WHEN** a web browser navigates to `GET /mcp` with `Accept: text/html,application/xhtml+xml` and `Sec-Fetch-Mode: navigate`
+- **THEN** the server responds with `302 Found` and `Location: /connect`
 
 ### Requirement: Light factual server instructions
 The MCP `initialize` response SHALL include concise, factual `instructions` stating that codex texts are by James Mahu with Lumina, `https://alignos.io/codex/{id}` links are canonical for humans, tone markers and descriptions are interpretive navigation hints rather than source truth, and the assistant is free to follow the human's preferred pace and tone. The instructions MUST NOT prescribe rigid scripts or mythopoetic rules.
