@@ -43,6 +43,11 @@ const showConnectAi = ref(false)
 const connectAiSource = ref('footer')
 
 const openConnectAi = (source = 'footer') => {
+  // /connect already is this content; a modal on top would only duplicate it.
+  if (route.path === '/connect') {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    return
+  }
   connectAiSource.value = source
   showConnectAi.value = true
 }

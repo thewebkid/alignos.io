@@ -1,10 +1,9 @@
 <script setup>
 // "Connect your AI" modal: wraps the shared AI-first onboarding content.
-import { ref, watch } from 'vue'
 import { BModal } from 'bootstrap-vue-next'
 import ConnectAiContent from './ConnectAiContent.vue'
 
-const props = defineProps({
+defineProps({
   modelValue: {
     type: Boolean,
     default: false
@@ -17,11 +16,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
-const contentRef = ref(null)
-
-watch(() => props.modelValue, (open) => {
-  if (open) contentRef.value?.reset()
-})
 </script>
 
 <template>
@@ -36,7 +30,6 @@ watch(() => props.modelValue, (open) => {
   >
     <ConnectAiContent
       v-if="modelValue"
-      ref="contentRef"
       :source="source"
       @navigate="emit('update:modelValue', false)"
     />

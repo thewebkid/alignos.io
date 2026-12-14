@@ -113,13 +113,25 @@ describe('public stateless MCP server', () => {
     })
     expect(sseGetRes.status).toBe(405)
 
+    const htmlAccept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+
+    // A real browser navigation lands on the human page...
     const browserGetRes = await fetch(`${baseUrl}/mcp`, {
       method: 'GET',
-      headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      headers: { Accept: htmlAccept, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' },
       redirect: 'manual',
     })
     expect(browserGetRes.status).toBe(302)
     expect(browserGetRes.headers.get('location')).toBe('/connect')
+
+    // ...but an AI fetch tool that merely accepts HTML still gets the machine-readable pointer.
+    const aiFetchRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'GET',
+      headers: { Accept: htmlAccept },
+      redirect: 'manual',
+    })
+    expect(aiFetchRes.status).toBe(405)
+    expect((await aiFetchRes.json()).error.message).toContain(CONNECT_GUIDE_URL)
 
     const delRes = await fetch(`${baseUrl}/mcp`, { method: 'DELETE' })
     expect(delRes.status).toBe(405)

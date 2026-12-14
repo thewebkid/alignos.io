@@ -1,7 +1,7 @@
 <script setup>
 // Shared AI-first onboarding content for ConnectAiModal and the standalone /connect page.
 // Primary view avoids "MCP" jargon; manual connector details live inside a native <details>.
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   CONNECTOR_NAME,
@@ -24,79 +24,81 @@ const props = defineProps({
 
 const emit = defineEmits(['navigate'])
 
+// Unique per instance so ids never collide if this renders twice (page + modal).
+const uid = useId()
+const id = (name) => `${uid}-${name}`
+// The page owns the h1, the modal title is the document's top heading in its dialog.
+const headingTag = computed(() => (props.isPage ? 'h2' : 'h3'))
+
 const walkthroughPrompt = buildAiWalkthroughPrompt()
 
+const COPIED_RESET_MS = 5000
 const copiedKey = ref('')
+const copyFailed = ref(false)
 const promptTextarea = ref(null)
 const urlInput = ref(null)
 const nameInput = ref(null)
+let resetTimer = null
 
-const reset = () => {
-  copiedKey.value = ''
+onBeforeUnmount(() => clearTimeout(resetTimer))
+
+function showResult(key, ok) {
+  clearTimeout(resetTimer)
+  copiedKey.value = ok ? key : ''
+  copyFailed.value = !ok
+  resetTimer = setTimeout(() => {
+    copiedKey.value = ''
+    copyFailed.value = false
+  }, COPIED_RESET_MS)
 }
 
-defineExpose({ reset })
-
-async function copyText(text, key, fallbackEl = null) {
-  let ok = false
+// Resolves true only when the text was really copied, so the UI never says "Copied" falsely.
+async function copyText(text, fallbackEl = null) {
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-      ok = true
+      return true
     }
   } catch {
-    ok = false
+    // fall through to the selection-based fallback
   }
 
-  if (!ok) {
+  try {
     if (fallbackEl && typeof fallbackEl.select === 'function') {
       fallbackEl.focus()
       fallbackEl.select()
-      try {
-        ok = Boolean(document.execCommand?.('copy'))
-      } catch {
-        ok = false
-      }
-    } else if (typeof document !== 'undefined') {
-      const area = document.createElement('textarea')
-      area.value = text
-      area.setAttribute('readonly', '')
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      try {
-        ok = Boolean(document.execCommand?.('copy'))
-      } catch {
-        ok = false
-      }
-      area.remove()
+      return Boolean(document.execCommand?.('copy'))
     }
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = Boolean(document.execCommand?.('copy'))
+    area.remove()
+    return ok
+  } catch {
+    return false
   }
-
-  if (ok || !navigator?.clipboard) {
-    copiedKey.value = key
-  }
 }
 
-const copyWalkthrough = async () => {
-  await copyText(walkthroughPrompt, 'prompt', promptTextarea.value)
-  track('copyConnectPrompt', { source: props.source })
+async function copyAndReport(text, key, fallbackEl, eventName, eventArgs) {
+  const ok = await copyText(text, fallbackEl)
+  showResult(key, ok)
+  if (ok && eventName) track(eventName, { source: props.source, ...eventArgs })
 }
 
-const copyStarter = async (item) => {
-  await copyText(item.text, `starter-${item.id}`)
-  track('copyStarterPrompt', { source: props.source, promptId: item.id })
-}
+const copyWalkthrough = () =>
+  copyAndReport(walkthroughPrompt, 'prompt', promptTextarea.value, 'copyConnectPrompt')
 
-const copyUrl = async () => {
-  await copyText(MCP_URL, 'url', urlInput.value)
-  track('copyMcpUrl', { source: props.source })
-}
+const copyStarter = (item) =>
+  copyAndReport(item.text, `starter-${item.id}`, null, 'copyStarterPrompt', { promptId: item.id })
 
-const copyName = async () => {
-  await copyText(CONNECTOR_NAME, 'name', nameInput.value)
-}
+const copyUrl = () => copyAndReport(MCP_URL, 'url', urlInput.value, 'copyMcpUrl')
+
+const copyName = () => copyAndReport(CONNECTOR_NAME, 'name', nameInput.value)
 </script>
 
 <template>
@@ -106,24 +108,36 @@ const copyName = async () => {
       and read codices with you—no downloading or pasting files. Public and read-only; no account or login is needed.
     </p>
 
+    <!-- Screen-reader confirmation; becomes a visible note only when copying fails. -->
+    <p
+      class="connect-ai-status"
+      :class="{ 'visually-hidden': !copyFailed }"
+      role="status"
+    >
+      <template v-if="copyFailed">
+        Couldn’t copy automatically. Select the text and press Ctrl+C (⌘C on a Mac).
+      </template>
+      <template v-else-if="copiedKey">Copied to the clipboard.</template>
+    </p>
+
     <!-- Primary path: ask your AI to walk you through it -->
-    <section class="connect-ai-primary" aria-labelledby="connect-ai-guide-heading">
-      <h3 id="connect-ai-guide-heading" class="connect-ai-section-title">
+    <section class="connect-ai-primary" :aria-labelledby="id('guide-heading')">
+      <component :is="headingTag" :id="id('guide-heading')" class="connect-ai-section-title">
         Easiest way: let your AI walk you through it
-      </h3>
+      </component>
       <ol class="connect-ai-quick-steps">
         <li>Copy the message below and paste it into your normal AI chat (ChatGPT, Claude, Grok, etc.).</li>
         <li>Follow its lead—it will either connect itself or guide you one step at a time.</li>
         <li>If a menu on your screen looks different, tell it what you see or paste a screenshot.</li>
       </ol>
 
-      <label for="connect-ai-prompt" class="visually-hidden">Message to paste into your AI chat</label>
+      <label :for="id('prompt')" class="visually-hidden">Message to paste into your AI chat</label>
       <textarea
-        id="connect-ai-prompt"
+        :id="id('prompt')"
         ref="promptTextarea"
         class="connect-ai-prompt"
         :value="walkthroughPrompt"
-        rows="4"
+        rows="7"
         readonly
         @focus="$event.target.select()"
       ></textarea>
@@ -136,10 +150,10 @@ const copyName = async () => {
     </section>
 
     <!-- Post-connect path: immediate first prompts -->
-    <section class="connect-ai-starters" aria-labelledby="connect-ai-starters-heading">
-      <h3 id="connect-ai-starters-heading" class="connect-ai-section-title">
+    <section class="connect-ai-starters" :aria-labelledby="id('starters-heading')">
+      <component :is="headingTag" :id="id('starters-heading')" class="connect-ai-section-title">
         Once connected, try asking…
-      </h3>
+      </component>
       <p class="connect-ai-hint">
         In ChatGPT, if Alignos doesn’t answer right away, turn it on from the chat box’s <strong>+</strong> menu or start with “Use Alignos”.
       </p>
@@ -175,10 +189,10 @@ const copyName = async () => {
         </div>
 
         <div class="connect-ai-field">
-          <label for="connect-ai-name" class="connect-ai-field-label">Name</label>
+          <label :for="id('name')" class="connect-ai-field-label">Name</label>
           <div class="connect-ai-url-row">
             <input
-              id="connect-ai-name"
+              :id="id('name')"
               ref="nameInput"
               class="connect-ai-url"
               :value="CONNECTOR_NAME"
@@ -192,10 +206,10 @@ const copyName = async () => {
         </div>
 
         <div class="connect-ai-field">
-          <label for="connect-ai-url" class="connect-ai-field-label">Connection address (MCP Server URL)</label>
+          <label :for="id('url')" class="connect-ai-field-label">Connection address (MCP Server URL)</label>
           <div class="connect-ai-url-row">
             <input
-              id="connect-ai-url"
+              :id="id('url')"
               ref="urlInput"
               class="connect-ai-url"
               :value="MCP_URL"
@@ -248,6 +262,17 @@ const copyName = async () => {
   color: var(--cl-text);
 }
 
+.connect-ai-status {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--cl-accent);
+  border-radius: var(--bs-border-radius-sm);
+  background: var(--cl-surface);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--cl-text);
+}
+
 .connect-ai-section-title {
   font-family: var(--bs-font-serif);
   font-size-adjust: none;
@@ -288,6 +313,7 @@ const copyName = async () => {
   font-size: 0.875rem;
   line-height: 1.5;
   resize: none;
+  field-sizing: content;
 }
 
 .connect-ai-primary-actions {
@@ -312,6 +338,11 @@ const copyName = async () => {
 
     &:hover {
       background: var(--cl-primary-hover);
+    }
+
+    // White on the lighter dark-mode teal is only ~2.8:1; ink on it is ~6:1.
+    :global([data-theme='dark']) & {
+      color: #1a1f2e;
     }
   }
 

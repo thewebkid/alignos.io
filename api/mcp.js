@@ -99,11 +99,19 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     const accept = String(req.headers?.accept || '').toLowerCase();
+    // Only real browser navigations get the friendly redirect. AI fetch tools often send
+    // `Accept: text/html` too, but not Sec-Fetch-* / Upgrade-Insecure-Requests, and they need the
+    // machine-readable 405 that points at /connect.md rather than the client-rendered page.
+    const isBrowserNavigation =
+      req.headers?.['sec-fetch-mode'] === 'navigate' ||
+      req.headers?.['sec-fetch-dest'] === 'document' ||
+      req.headers?.['upgrade-insecure-requests'] === '1';
     const wantsHtml =
       accept.includes('text/html') &&
       !accept.includes('text/event-stream') &&
       !accept.includes('application/json');
-    if (wantsHtml) {
+    res.setHeader('Vary', 'Accept, Sec-Fetch-Mode');
+    if (wantsHtml && isBrowserNavigation) {
       res.statusCode = 302;
       res.setHeader('Location', '/connect');
       res.end();
