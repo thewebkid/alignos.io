@@ -341,6 +341,13 @@ const copyName = () => copyAndReport(CONNECTOR_NAME, 'name', nameInput.value)
     }
 
     // White on the lighter dark-mode teal is only ~2.8:1; ink on it is ~6:1.
+    // Match both explicit dark theme and OS dark preference (unless light is chosen).
+    @media (prefers-color-scheme: dark) {
+      :global(:root:not([data-theme='light'])) & {
+        color: #1a1f2e;
+      }
+    }
+
     :global([data-theme='dark']) & {
       color: #1a1f2e;
     }

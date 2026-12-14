@@ -110,7 +110,7 @@ export default async function handler(req, res) {
       accept.includes('text/html') &&
       !accept.includes('text/event-stream') &&
       !accept.includes('application/json');
-    res.setHeader('Vary', 'Accept, Sec-Fetch-Mode');
+    res.setHeader('Vary', 'Accept, Sec-Fetch-Mode, Sec-Fetch-Dest, Upgrade-Insecure-Requests');
     if (wantsHtml && isBrowserNavigation) {
       res.statusCode = 302;
       res.setHeader('Location', '/connect');
